@@ -1,0 +1,501 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Craft Music — Ad-Free Cross-Platform Music &amp; Video Player</title>
+  <meta name="description" content="Craft Music is an ad-free, zero-login music &amp; video streaming player, local media library, and offline downloader built with Kotlin + Compose Multiplatform for Android, Windows 10/11, and Linux." />
+  <style>
+    :root {
+      --bg: #070a12;
+      --bg-elev: #11182b;
+      --card: rgba(20, 29, 51, 0.72);
+      --border: rgba(255, 255, 255, 0.14);
+      --text: #f8fafc;
+      --text-muted: #94a3b8;
+      --accent: #60a5fa;
+      --glow-a: rgba(96, 165, 250, 0.28);
+      --glow-b: rgba(46, 211, 183, 0.22);
+    }
+
+    body[data-theme="black"] {
+      --bg: #000000;
+      --bg-elev: #0a0a0a;
+      --card: rgba(12, 12, 12, 0.92);
+      --border: rgba(255, 255, 255, 0.18);
+      --accent: #ffffff;
+      --glow-a: rgba(255, 255, 255, 0.10);
+      --glow-b: rgba(255, 255, 255, 0.06);
+    }
+
+    body[data-theme="forest"] {
+      --bg: #0d1712;
+      --bg-elev: #15241d;
+      --card: rgba(22, 41, 32, 0.78);
+      --border: rgba(167, 243, 208, 0.18);
+      --accent: #6ee7b7;
+      --glow-a: rgba(52, 211, 153, 0.24);
+      --glow-b: rgba(110, 231, 183, 0.16);
+    }
+
+    body[data-theme="paper"] {
+      --bg: #f6f1e7;
+      --bg-elev: #ede4d4;
+      --card: rgba(255, 252, 246, 0.86);
+      --border: rgba(41, 33, 27, 0.14);
+      --text: #29211b;
+      --text-muted: #6e5f50;
+      --accent: #b45309;
+      --glow-a: rgba(180, 83, 9, 0.16);
+      --glow-b: rgba(217, 119, 6, 0.12);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      line-height: 1.55;
+      overflow-x: hidden;
+      transition: background 0.35s ease, color 0.35s ease;
+    }
+
+    .ambient-bg {
+      position: fixed;
+      inset: 0;
+      z-index: -1;
+      pointer-events: none;
+      background:
+        radial-gradient(circle at 18% 16%, var(--glow-a), transparent 46%),
+        radial-gradient(circle at 84% 72%, var(--glow-b), transparent 48%);
+    }
+
+    .container { max-width: 1120px; margin: 0 auto; padding: 0 22px; }
+
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border-bottom: 1px solid var(--border);
+      background: rgba(7, 10, 18, 0.55);
+    }
+    body[data-theme="paper"] header { background: rgba(246, 241, 231, 0.78); }
+    body[data-theme="black"] header { background: rgba(0, 0, 0, 0.85); }
+
+    .nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 14px 0;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      font-weight: 800;
+      font-size: 1.15rem;
+      letter-spacing: -0.02em;
+      text-decoration: none;
+      color: var(--text);
+    }
+
+    .brand-mark {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #2563eb, #2ed3b7);
+      display: grid;
+      place-items: center;
+      color: #fff;
+      font-size: 17px;
+      box-shadow: 0 8px 20px rgba(37, 99, 235, 0.35);
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      flex-wrap: wrap;
+      font-size: 0.92rem;
+    }
+
+    .nav-links a {
+      color: var(--text-muted);
+      text-decoration: none;
+      font-weight: 600;
+      transition: color 0.2s;
+    }
+    .nav-links a:hover { color: var(--text); }
+
+    .hero {
+      padding: 72px 0 48px;
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      gap: 38px;
+      align-items: center;
+    }
+    @media (max-width: 860px) {
+      .hero { grid-template-columns: 1fr; padding-top: 46px; }
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--accent);
+      margin-bottom: 18px;
+    }
+
+    h1 {
+      font-size: clamp(2.1rem, 4.4vw, 3.35rem);
+      line-height: 1.09;
+      letter-spacing: -0.03em;
+      font-weight: 850;
+      margin-bottom: 16px;
+    }
+
+    .lead {
+      font-size: 1.06rem;
+      color: var(--text-muted);
+      max-width: 58ch;
+      margin-bottom: 28px;
+    }
+
+    .cta-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 22px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 12px 20px;
+      border-radius: 14px;
+      font-weight: 700;
+      font-size: 0.94rem;
+      text-decoration: none;
+      border: 1px solid var(--border);
+      cursor: pointer;
+      transition: transform 0.16s ease, box-shadow 0.2s ease, background 0.2s ease;
+    }
+    .btn:hover { transform: translateY(-2px); }
+    .btn-primary {
+      background: var(--accent);
+      color: #08101c;
+      border-color: transparent;
+    }
+    body[data-theme="paper"] .btn-primary { color: #fff; }
+    .btn-secondary {
+      background: var(--card);
+      color: var(--text);
+      backdrop-filter: blur(12px);
+    }
+
+    .theme-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    .theme-btn {
+      padding: 6px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text-muted);
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .theme-btn.active {
+      color: var(--accent);
+      border-color: var(--accent);
+    }
+
+    .dock-showcase {
+      border-radius: 26px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      backdrop-filter: blur(22px);
+      -webkit-backdrop-filter: blur(22px);
+      padding: 24px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.34);
+    }
+
+    .dock-clock {
+      font-size: 2.5rem;
+      font-weight: 800;
+      letter-spacing: -0.04em;
+      line-height: 1;
+    }
+
+    .art-mock {
+      margin: 18px 0;
+      border-radius: 18px;
+      padding: 18px;
+      background: linear-gradient(135deg, rgba(96, 165, 250, 0.25), rgba(234, 92, 152, 0.22));
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .art-square {
+      width: 66px;
+      height: 66px;
+      border-radius: 14px;
+      background: linear-gradient(135deg, #4f6df5, #2ed3b7);
+      display: grid;
+      place-items: center;
+      font-size: 28px;
+      color: #fff;
+      flex-shrink: 0;
+    }
+
+    .viz-bars {
+      display: flex;
+      align-items: flex-end;
+      gap: 5px;
+      height: 36px;
+      margin: 14px 0 6px;
+    }
+    .viz-bar {
+      flex: 1;
+      border-radius: 99px;
+      background: linear-gradient(to top, var(--accent), #2ed3b7);
+      animation: bounce 1.3s ease-in-out infinite alternate;
+    }
+    @keyframes bounce {
+      from { transform: scaleY(0.32); }
+      to { transform: scaleY(1); }
+    }
+
+    section { padding: 48px 0; }
+    .section-title {
+      font-size: 1.75rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      margin-bottom: 8px;
+    }
+    .section-sub {
+      color: var(--text-muted);
+      margin-bottom: 26px;
+    }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 18px;
+    }
+
+    .card {
+      border-radius: 20px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      backdrop-filter: blur(18px);
+      padding: 20px;
+    }
+    .card h3 { font-size: 1.08rem; margin-bottom: 8px; }
+    .card p { font-size: 0.92rem; color: var(--text-muted); }
+
+    .dl-card {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .dl-meta { font-size: 0.84rem; color: var(--text-muted); margin-top: 4px; }
+
+    footer {
+      border-top: 1px solid var(--border);
+      margin-top: 40px;
+      padding: 32px 0 44px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 16px;
+      color: var(--text-muted);
+      font-size: 0.9rem;
+    }
+    footer a { color: var(--accent); text-decoration: none; font-weight: 600; }
+  </style>
+</head>
+<body data-theme="aurora">
+  <div class="ambient-bg"></div>
+
+  <header>
+    <div class="container nav">
+      <a class="brand" href="#">
+        <span class="brand-mark">&#9835;</span>
+        <span>Craft Music</span>
+      </a>
+      <nav class="nav-links">
+        <a href="#features">Features</a>
+        <a href="#desk-dock">Desk Dock</a>
+        <a href="#downloads">Downloads</a>
+        <a href="./preview.html">Interactive UI Preview</a>
+        <a href="https://github.com/iaryansingh9" target="_blank" rel="noopener noreferrer">GitHub (@iaryansingh9)</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero">
+      <div>
+        <div class="pill">Kotlin + Compose Multiplatform &bull; Zero Ads &bull; No Login</div>
+        <h1>Your Music, Videos &amp; Offline Library. Crafted Native.</h1>
+        <p class="lead">
+          Stream audio &amp; HD video via NewPipeExtractor without accounts or tracking, play local MP3/FLAC/MP4 files, save Opus &amp; AV1/VP9 downloads offline, and turn any screen into a StandBy Desk Dock.
+        </p>
+
+        <div class="cta-row">
+          <a class="btn btn-primary" href="#downloads">Download Latest Release</a>
+          <a class="btn btn-secondary" href="./preview.html">Open Interactive UI Preview</a>
+          <a class="btn btn-secondary" href="https://github.com/iaryansingh9/Craft-Music" target="_blank" rel="noopener noreferrer">Source on GitHub</a>
+        </div>
+
+        <div class="theme-pills">
+          <span style="font-size:0.82rem;color:var(--text-muted);font-weight:600;">Try Theme:</span>
+          <button class="theme-btn active" onclick="setSiteTheme('aurora', this)">Aurora Dark</button>
+          <button class="theme-btn" onclick="setSiteTheme('black', this)">Pure Native Black</button>
+          <button class="theme-btn" onclick="setSiteTheme('forest', this)">Soft Forest Green</button>
+          <button class="theme-btn" onclick="setSiteTheme('paper', this)">Warm Paper</button>
+        </div>
+      </div>
+
+      <div class="dock-showcase" id="desk-dock">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;">
+          <div>
+            <div class="dock-clock" id="live-clock">19:12</div>
+            <div style="font-size:0.82rem;color:var(--text-muted);margin-top:4px;">StandBy Desk Dock Mode &bull; Screen Awake Ready</div>
+          </div>
+          <span style="font-size:0.75rem;padding:4px 10px;border-radius:999px;border:1px solid var(--border);color:var(--accent);font-weight:700;">LIQUID BLUR 65%</span>
+        </div>
+
+        <div class="art-mock">
+          <div class="art-square">&#9834;</div>
+          <div>
+            <div style="font-weight:700;">Midnight Ambient Signal</div>
+            <div style="font-size:0.86rem;color:var(--text-muted);">Craft Originals &bull; Opus Offline</div>
+            <div style="font-size:0.82rem;margin-top:6px;color:var(--accent);font-weight:600;">&ldquo;Swipe down anywhere to minimize&rdquo;</div>
+          </div>
+        </div>
+
+        <div class="viz-bars" id="viz-bars"></div>
+      </div>
+    </section>
+
+    <section id="features">
+      <h2 class="section-title">Everything Built In — Zero Bloat</h2>
+      <p class="section-sub">Shared Kotlin MVVM core powering Android Media3 and Desktop vlcj engines.</p>
+      <div class="grid-3">
+        <div class="card">
+          <h3>6 Native Themes &amp; Liquid Blur</h3>
+          <p>Switch cleanly between Aurora Dark, Aurora Light, strict #000000 Pure Native Black, Minimal Gray, Soft Forest Green, and Warm Paper with a 0&ndash;100% Liquid Blur slider and thumbnail ambient lighting.</p>
+        </div>
+        <div class="card">
+          <h3>High-Efficiency Offline Downloader</h3>
+          <p>Save audio in tiny crisp Opus (.opus) or M4A, and HD video in space-saving AV1 / VP9 (.webm/.mkv) with MP4 fallback — inside App Internal Storage or Music/Movies folders.</p>
+        </div>
+        <div class="card">
+          <h3>YT Import Without Login</h3>
+          <p>Paste any public/unlisted YouTube playlist link or pick a Google Takeout CSV (Liked videos.csv) to sync tracks locally without signing in.</p>
+        </div>
+        <div class="card">
+          <h3>5 Smooth Progress Waves</h3>
+          <p>Pick between Material 3 Wave, Dual Silk Helix, Apple Glass Pill Glow, Elastic Sonic Beam, and Aurora Comet Ribbon separately for Normal and Desk Dock modes.</p>
+        </div>
+        <div class="card">
+          <h3>Local Audio &amp; Video Player</h3>
+          <p>Scans device MP3, FLAC, Opus, WAV, and MP4/MKV files with fast search, sorting, lock-screen Media3 controls on Android, and Tray controls on Desktop.</p>
+        </div>
+        <div class="card">
+          <h3>Gesture-First Player UX</h3>
+          <p>Centered Audio/Video mode toggle, top-right Dock trigger, bottom Lyrics toggle, swipe artwork to skip tracks, swipe up to maximize, and swipe down anywhere to minimize.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="downloads">
+      <h2 class="section-title">Download Craft Music</h2>
+      <p class="section-sub">Package identifier: <code>com.craftmusic.app</code> &bull; Released by AryanCraft (<code>@iaryansingh9</code>)</p>
+      <div class="grid-3">
+        <div class="card dl-card">
+          <div>
+            <h3>Android (APK)</h3>
+            <p class="dl-meta">Android 8.0+ (API 26+) &bull; Media3 Foreground Service, Picture/Lock-screen controls &amp; MediaStore</p>
+          </div>
+          <a class="btn btn-primary" href="https://github.com/iaryansingh9/Craft-Music/releases/latest" target="_blank" rel="noopener noreferrer">Download Android APK</a>
+        </div>
+        <div class="card dl-card">
+          <div>
+            <h3>Windows 10 / 11 (MSI / EXE)</h3>
+            <p class="dl-meta">Compose Multiplatform JVM Desktop &bull; Native Installer with SMTC &amp; System Tray</p>
+          </div>
+          <a class="btn btn-primary" href="https://github.com/iaryansingh9/Craft-Music/releases/latest" target="_blank" rel="noopener noreferrer">Download Windows Build</a>
+        </div>
+        <div class="card dl-card">
+          <div>
+            <h3>Linux (DEB / AppImage)</h3>
+            <p class="dl-meta">x86_64 Package &bull; vlcj playback engine, MPRIS &amp; local Music/Videos library scan</p>
+          </div>
+          <a class="btn btn-primary" href="https://github.com/iaryansingh9/Craft-Music/releases/latest" target="_blank" rel="noopener noreferrer">Download Linux Package</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="container">
+    <div>
+      <strong>Developer &amp; Author:</strong> AryanCraft (<a href="https://github.com/iaryansingh9" target="_blank" rel="noopener noreferrer">@iaryansingh9</a>)
+    </div>
+    <div>
+      <a href="https://github.com/iaryansingh9" target="_blank" rel="noopener noreferrer">GitHub Profile</a> &middot;
+      <a href="https://github.com/iaryansingh9/Craft-Music" target="_blank" rel="noopener noreferrer">Craft Music Repo</a> &middot;
+      <a href="./preview.html">Interactive App Preview</a>
+    </div>
+  </footer>
+
+  <script>
+    function setSiteTheme(name, btn) {
+      document.body.setAttribute('data-theme', name);
+      document.querySelectorAll('.theme-btn').forEach(b => b.classList.remove('active'));
+      if (btn) btn.classList.add('active');
+    }
+    (function initDock() {
+      const clock = document.getElementById('live-clock');
+      const updateClock = () => {
+        const d = new Date();
+        clock.textContent = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+      };
+      updateClock();
+      setInterval(updateClock, 15000);
+
+      const viz = document.getElementById('viz-bars');
+      for (let i = 0; i < 20; i++) {
+        const bar = document.createElement('div');
+        bar.className = 'viz-bar';
+        bar.style.height = (30 + ((i * 29) % 70)) + '%';
+        bar.style.animationDelay = (i * 0.08) + 's';
+        viz.appendChild(bar);
+      }
+    })();
+  </script>
+</body>
+</html>

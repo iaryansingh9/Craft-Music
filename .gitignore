@@ -1,0 +1,32 @@
+# Gradle & Build
+.gradle/
+build/
+*/build/
+**/build/
+local.properties
+
+# Android Studio / IntelliJ
+.idea/
+*.iml
+captures/
+.cxx/
+*.apk
+*.ap_
+*.aab
+*.keystore
+*.jks
+
+# Desktop distributions & generated binaries
+composeApp/build/
+*.deb
+*.AppImage
+*.exe
+*.msi
+
+# OS & Temp
+.DS_Store
+Thumbs.db
+*.log
+*.hprof
+*.sqlite
+*.db

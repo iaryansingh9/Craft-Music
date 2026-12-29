@@ -1,0 +1,150 @@
+CREATE TABLE TrackEntity (
+    id TEXT NOT NULL PRIMARY KEY,
+    sourceUrl TEXT NOT NULL,
+    title TEXT NOT NULL,
+    artist TEXT NOT NULL,
+    album TEXT NOT NULL,
+    durationSeconds INTEGER NOT NULL,
+    thumbnailUrl TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    codecLabel TEXT NOT NULL,
+    viewCountLabel TEXT NOT NULL,
+    mood TEXT NOT NULL,
+    dominantArgb INTEGER NOT NULL,
+    vibrantArgb INTEGER NOT NULL,
+    darkArgb INTEGER NOT NULL,
+    lyricsJson TEXT NOT NULL,
+    isLiked INTEGER NOT NULL DEFAULT 0,
+    isOfflineAvailable INTEGER NOT NULL DEFAULT 0,
+    offlineFilePath TEXT,
+    needsMetadataHydration INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE PlaylistEntity (
+    id TEXT NOT NULL PRIMARY KEY,
+    name TEXT NOT NULL,
+    sourceLabel TEXT NOT NULL,
+    isPinnedLiked INTEGER NOT NULL DEFAULT 0,
+    createdAtMs INTEGER NOT NULL
+);
+
+CREATE TABLE PlaylistTrackCrossRef (
+    playlistId TEXT NOT NULL,
+    trackId TEXT NOT NULL,
+    sortOrder INTEGER NOT NULL,
+    PRIMARY KEY (playlistId, trackId)
+);
+
+CREATE TABLE SearchHistoryEntity (
+    query TEXT NOT NULL PRIMARY KEY,
+    createdAtMs INTEGER NOT NULL
+);
+
+CREATE TABLE DownloadEntity (
+    id TEXT NOT NULL PRIMARY KEY,
+    trackId TEXT NOT NULL,
+    title TEXT NOT NULL,
+    artist TEXT NOT NULL,
+    thumbnailUrl TEXT NOT NULL,
+    formatLabel TEXT NOT NULL,
+    isVideo INTEGER NOT NULL,
+    expectedSizeLabel TEXT NOT NULL,
+    progressPercent INTEGER NOT NULL,
+    status TEXT NOT NULL,
+    storageDestination TEXT NOT NULL,
+    savedFilePath TEXT,
+    primaryUrl TEXT,
+    secondaryAudioUrl TEXT
+);
+
+CREATE TABLE SettingsEntity (
+    id INTEGER NOT NULL PRIMARY KEY,
+    settingsJson TEXT NOT NULL
+);
+
+-- Track queries
+selectAllTracks:
+SELECT * FROM TrackEntity;
+
+selectLikedTracks:
+SELECT * FROM TrackEntity WHERE isLiked = 1;
+
+selectTracksNeedingHydration:
+SELECT * FROM TrackEntity WHERE needsMetadataHydration = 1 LIMIT 20;
+
+selectTrackById:
+SELECT * FROM TrackEntity WHERE id = ?;
+
+upsertTrack:
+INSERT OR REPLACE INTO TrackEntity(
+    id, sourceUrl, title, artist, album, durationSeconds, thumbnailUrl, kind, codecLabel,
+    viewCountLabel, mood, dominantArgb, vibrantArgb, darkArgb, lyricsJson, isLiked,
+    isOfflineAvailable, offlineFilePath, needsMetadataHydration
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+setTrackLiked:
+UPDATE TrackEntity SET isLiked = ? WHERE id = ?;
+
+setTrackOfflinePath:
+UPDATE TrackEntity SET isOfflineAvailable = ?, offlineFilePath = ? WHERE id = ?;
+
+-- Playlist queries
+selectAllPlaylists:
+SELECT * FROM PlaylistEntity ORDER BY isPinnedLiked DESC, createdAtMs DESC;
+
+selectTracksForPlaylist:
+SELECT trackId FROM PlaylistTrackCrossRef WHERE playlistId = ? ORDER BY sortOrder ASC;
+
+selectAllPlaylistRefs:
+SELECT * FROM PlaylistTrackCrossRef ORDER BY playlistId ASC, sortOrder ASC;
+
+upsertPlaylist:
+INSERT OR REPLACE INTO PlaylistEntity(id, name, sourceLabel, isPinnedLiked, createdAtMs) VALUES (?, ?, ?, ?, ?);
+
+renamePlaylist:
+UPDATE PlaylistEntity SET name = ? WHERE id = ? AND isPinnedLiked = 0;
+
+deletePlaylistById:
+DELETE FROM PlaylistEntity WHERE id = ? AND isPinnedLiked = 0;
+
+deletePlaylistRefsById:
+DELETE FROM PlaylistTrackCrossRef WHERE playlistId = ?;
+
+insertPlaylistRef:
+INSERT OR REPLACE INTO PlaylistTrackCrossRef(playlistId, trackId, sortOrder) VALUES (?, ?, ?);
+
+removePlaylistRef:
+DELETE FROM PlaylistTrackCrossRef WHERE playlistId = ? AND trackId = ?;
+
+-- Search history queries
+selectSearchHistory:
+SELECT * FROM SearchHistoryEntity ORDER BY createdAtMs DESC LIMIT 12;
+
+upsertSearchHistory:
+INSERT OR REPLACE INTO SearchHistoryEntity(query, createdAtMs) VALUES (?, ?);
+
+deleteSearchHistory:
+DELETE FROM SearchHistoryEntity WHERE query = ?;
+
+-- Download queries
+selectAllDownloads:
+SELECT * FROM DownloadEntity ORDER BY rowid DESC;
+
+upsertDownload:
+INSERT OR REPLACE INTO DownloadEntity(
+    id, trackId, title, artist, thumbnailUrl, formatLabel, isVideo, expectedSizeLabel,
+    progressPercent, status, storageDestination, savedFilePath, primaryUrl, secondaryAudioUrl
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+updateDownloadState:
+UPDATE DownloadEntity SET progressPercent = ?, status = ?, savedFilePath = ? WHERE id = ?;
+
+deleteDownloadById:
+DELETE FROM DownloadEntity WHERE id = ?;
+
+-- Settings queries
+selectSettings:
+SELECT settingsJson FROM SettingsEntity WHERE id = 1;
+
+upsertSettings:
+INSERT OR REPLACE INTO SettingsEntity(id, settingsJson) VALUES (1, ?);
