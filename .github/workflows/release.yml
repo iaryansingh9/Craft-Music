@@ -1,10 +1,13 @@
-name: Craft Music Cross-Platform Build
+name: Craft Music Cross-Platform Build & Release
 
 on:
   workflow_dispatch:
   push:
     tags:
       - 'v*'
+
+permissions:
+  contents: write
 
 jobs:
   build-android:
@@ -15,8 +18,10 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      - name: Build Android APK
-        run: ./gradlew :composeApp:assembleDebug :composeApp:assembleRelease
+      - name: Build Android APKs
+        run: |
+          chmod +x gradlew
+          ./gradlew :composeApp:desktopTest :composeApp:assembleDebug :composeApp:assembleRelease
       - uses: actions/upload-artifact@v4
         with:
           name: craft-music-android-apk
@@ -32,12 +37,14 @@ jobs:
           java-version: 17
       - name: Install Linux packaging deps
         run: sudo apt-get update && sudo apt-get install -y fakeroot
-      - name: Package Linux DEB & AppImage
-        run: ./gradlew :composeApp:packageDeb :composeApp:createDistributable
+      - name: Package Linux DEB
+        run: |
+          chmod +x gradlew
+          ./gradlew :composeApp:packageDeb
       - uses: actions/upload-artifact@v4
         with:
-          name: craft-music-linux
-          path: composeApp/build/compose/binaries/main/**/*
+          name: craft-music-linux-deb
+          path: composeApp/build/compose/binaries/main/deb/*.deb
 
   build-windows:
     runs-on: windows-latest
@@ -48,8 +55,31 @@ jobs:
           distribution: temurin
           java-version: 17
       - name: Package Windows MSI & EXE
-        run: ./gradlew :composeApp:packageMsi :composeApp:packageExe
+        run: .\gradlew.bat :composeApp:packageMsi :composeApp:packageExe
       - uses: actions/upload-artifact@v4
         with:
           name: craft-music-windows
-          path: composeApp/build/compose/binaries/main/**/*
+          path: |
+            composeApp/build/compose/binaries/main/msi/*.msi
+            composeApp/build/compose/binaries/main/exe/*.exe
+
+  publish-release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build-android, build-linux, build-windows]
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+      - name: Create or update GitHub Release with all binaries
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          mkdir -p flat-assets
+          find release-assets -type f \( -name "*.apk" -o -name "*.deb" -o -name "*.msi" -o -name "*.exe" \) -exec cp {} flat-assets/ \;
+          ls -lh flat-assets/
+          if ! gh release view "$TAG" -R "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
+            gh release create "$TAG" -R "${GITHUB_REPOSITORY}" --title "Craft Music $TAG" --notes "Automated multi-platform build for Craft Music $TAG (Android APK, Linux DEB, Windows MSI/EXE)."
+          fi
+          gh release upload "$TAG" -R "${GITHUB_REPOSITORY}" flat-assets/* --clobber
