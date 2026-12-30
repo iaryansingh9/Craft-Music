@@ -91,6 +91,7 @@ fun CraftMusicApp(
                             onNavigate = { viewModel.navigate(it) },
                             onOpenNowPlaying = { viewModel.navigate(AppScreen.NOW_PLAYING) },
                             onOpenDeskDock = { viewModel.navigate(AppScreen.DESK_DOCK) },
+                            brandIcon = { mod -> platformBundle.CraftBrandIcon(mod) },
                         )
                     }
 
@@ -115,6 +116,7 @@ fun CraftMusicApp(
                                             viewModel.navigate(AppScreen.LIBRARY)
                                         },
                                         onAddToPlaylist = { viewModel.openCreatePlaylistModal(it) },
+                                        brandIcon = { mod -> platformBundle.CraftBrandIcon(mod) },
                                     )
                                 }
 
@@ -204,6 +206,7 @@ fun CraftMusicApp(
                                     AboutScreen(
                                         onBackToSettings = { viewModel.navigate(AppScreen.SETTINGS) },
                                         onOpenUrl = { url -> viewModel.openExternalUrl(url) },
+                                        brandIcon = { mod -> platformBundle.CraftBrandIcon(mod) },
                                     )
                                 }
 

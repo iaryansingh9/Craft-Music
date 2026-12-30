@@ -56,6 +56,7 @@ object CraftAboutInfo {
 fun AboutScreen(
     onBackToSettings: () -> Unit,
     onOpenUrl: (String) -> Unit,
+    brandIcon: (@Composable (Modifier) -> Unit)? = null,
 ) {
     val palette = LocalCraftPalette.current
 
@@ -76,10 +77,15 @@ fun AboutScreen(
                         tint = palette.textPrimary,
                     )
                 }
-                Spacer(Modifier.width(6.dp))
+                if (brandIcon != null) {
+                    brandIcon(Modifier.size(38.dp))
+                    Spacer(Modifier.width(10.dp))
+                } else {
+                    Spacer(Modifier.width(6.dp))
+                }
                 SectionHeading(
                     title = "About Craft Music",
-                    subtitle = "v1.0.0 • com.craftmusic.app",
+                    subtitle = "v1.0.1 • com.craftmusic.app",
                 )
             }
         }

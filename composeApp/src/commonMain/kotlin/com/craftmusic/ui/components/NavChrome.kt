@@ -74,6 +74,7 @@ fun DesktopSidebar(
     onOpenNowPlaying: () -> Unit,
     onOpenDeskDock: () -> Unit,
     modifier: Modifier = Modifier,
+    brandIcon: (@Composable (Modifier) -> Unit)? = null,
 ) {
     val palette = LocalCraftPalette.current
     CraftSurfaceCard(
@@ -94,14 +95,18 @@ fun DesktopSidebar(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp),
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(palette.accentSoft),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(Icons.Rounded.MusicNote, contentDescription = null, tint = palette.accent, modifier = Modifier.size(20.dp))
+                    if (brandIcon != null) {
+                        brandIcon(Modifier.size(34.dp))
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(palette.accentSoft),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(Icons.Rounded.MusicNote, contentDescription = null, tint = palette.accent, modifier = Modifier.size(20.dp))
+                        }
                     }
                     Spacer(Modifier.width(10.dp))
                     Column {

@@ -1,10 +1,12 @@
+<p align="left"><img src="docs/assets/craft-logo.png" alt="Craft Music N2 Optical Play Shard Logo" width="76" height="76" align="right" /></p>
+
 # Craft Music (`com.craftmusic.app`)
 
 **Craft Music** is an ad-free, zero-login, privacy-first **music & video streaming, local media player, and offline downloader** built with **Kotlin & Compose Multiplatform** across **Android**, **Windows 10/11**, and **Linux** using Clean Architecture (MVVM).
 
 - **Website (GitHub Pages):** [https://iaryansingh9.github.io/Craft-Music/](https://iaryansingh9.github.io/Craft-Music/)
 - **Interactive UI Preview:** [https://iaryansingh9.github.io/Craft-Music/preview.html](https://iaryansingh9.github.io/Craft-Music/preview.html)
-- **Download Release v1.0.0 (Android APK, Windows MSI/EXE, Linux DEB):** [GitHub Releases](https://github.com/iaryansingh9/Craft-Music/releases/tag/v1.0.0)
+- **Download Release v1.0.1 (Android APK, Windows MSI/EXE, Linux DEB):** [GitHub Releases](https://github.com/iaryansingh9/Craft-Music/releases/tag/v1.0.1)
 
 ---
 

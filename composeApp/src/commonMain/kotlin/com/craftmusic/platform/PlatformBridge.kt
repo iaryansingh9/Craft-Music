@@ -108,6 +108,9 @@ interface CraftPlatformBundle {
         isVideoMode: Boolean,
         modifier: Modifier,
     )
+
+    @Composable
+    fun CraftBrandIcon(modifier: Modifier)
 }
 
 expect fun createCraftPlatformBundle(platformContext: Any? = null): CraftPlatformBundle

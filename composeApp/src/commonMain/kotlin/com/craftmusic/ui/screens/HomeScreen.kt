@@ -63,6 +63,7 @@ fun HomeScreen(
     onDownloadClick: (MediaTrack) -> Unit,
     onOpenPlaylist: (LocalPlaylist) -> Unit,
     onAddToPlaylist: (MediaTrack) -> Unit,
+    brandIcon: (@Composable (Modifier) -> Unit)? = null,
 ) {
     val palette = LocalCraftPalette.current
     val quickPicks = tracks.take(8)
@@ -82,18 +83,24 @@ fun HomeScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Craft Music",
-                            color = palette.textPrimary,
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 24.sp,
-                        )
-                        Text(
-                            text = if (isOfflineOnly) "Offline Only Active • Saved Media Ready" else "Ad-Free Stream • Zero Login",
-                            color = palette.textSecondary,
-                            fontSize = 12.5.sp,
-                        )
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                        if (brandIcon != null && !isWide) {
+                            brandIcon(Modifier.size(36.dp))
+                            Spacer(Modifier.width(10.dp))
+                        }
+                        Column {
+                            Text(
+                                text = "Craft Music",
+                                color = palette.textPrimary,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 24.sp,
+                            )
+                            Text(
+                                text = if (isOfflineOnly) "Offline Only Active • Saved Media Ready" else "Ad-Free Stream • Zero Login",
+                                color = palette.textSecondary,
+                                fontSize = 12.5.sp,
+                            )
+                        }
                     }
 
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
