@@ -2,6 +2,33 @@
 
 **Craft Music** is an ad-free, zero-login, privacy-first **music & video streaming, local media player, and offline downloader** built with **Kotlin & Compose Multiplatform** across **Android**, **Windows 10/11**, and **Linux** using Clean Architecture (MVVM).
 
+- **Website (GitHub Pages):** [https://iaryansingh9.github.io/Craft-Music/](https://iaryansingh9.github.io/Craft-Music/)
+- **Interactive UI Preview:** [https://iaryansingh9.github.io/Craft-Music/preview.html](https://iaryansingh9.github.io/Craft-Music/preview.html)
+- **Download Release v1.0.0 (Android APK, Windows MSI/EXE, Linux DEB):** [GitHub Releases](https://github.com/iaryansingh9/Craft-Music/releases/tag/v1.0.0)
+
+---
+
+## Screenshots
+
+### Desktop Home (Aurora Dark • Liquid Blur 65%)
+![Desktop Home](docs/screenshots/desktop-home.png)
+
+### Desktop Now Playing (Ambient Lighting • Synced Lyrics Above Wave)
+![Desktop Now Playing](docs/screenshots/desktop-now-playing.png)
+
+### StandBy Desk Dock Mode (Clock • Lyrics Spotlight • Visualizer)
+![Desktop Desk Dock](docs/screenshots/desktop-desk-dock.png)
+
+### Pure Native Black (`#000000` AMOLED) Settings & About Page
+| Settings (`Pure Native Black`) | About (`AryanCraft • @iaryansingh9`) |
+| --- | --- |
+| ![Settings Pure Black](docs/screenshots/desktop-settings-black.png) | ![About Craft Music](docs/screenshots/desktop-about.png) |
+
+### Mobile Now Playing (Android Portrait) & Landing Website
+| Mobile Now Playing (Lyrics Swap) | Deployment Website (`docs/index.html`) |
+| --- | --- |
+| ![Mobile Now Playing](docs/screenshots/mobile-now-playing.png) | ![Website Landing](docs/screenshots/website-landing.png) |
+
 ---
 
 ## Key Features
