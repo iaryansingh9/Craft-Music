@@ -69,8 +69,10 @@ class AndroidDownloadManager(
         val stagingFile = File(internalDir, "$baseName.$ext")
 
         if (primaryStreamUrl.startsWith("http://") || primaryStreamUrl.startsWith("https://")) {
+            var errorMessage: String? = null
             val ok = runCatching {
-                val req = Request.Builder().url(primaryStreamUrl).header("User-Agent", "Mozilla/5.0").build()
+                val ua = com.craftmusic.data.extractor.OkHttpNewPipeDownloader.streamUserAgentForUrl(primaryStreamUrl)
+                val req = Request.Builder().url(primaryStreamUrl).header("User-Agent", ua).build()
                 client.newCall(req).execute().use { resp ->
                     if (!resp.isSuccessful) error("HTTP ${resp.code}")
                     val body = resp.body ?: error("No response body")
@@ -115,25 +117,40 @@ class AndroidDownloadManager(
                         val audioOk = downloadSimple(secondaryAudioStreamUrl, tempAudio)
                         if (!audioOk || !tryAndroidMuxer(tempPrimary, tempAudio, stagingFile)) {
                             tempPrimary.renameTo(stagingFile)
+                        } else {
+                            tempPrimary.delete()
                         }
                         tempAudio.delete()
                     }
                     true
                 }
+            }.onFailure { err ->
+                errorMessage = err.message ?: "Download failed"
             }.getOrDefault(false)
 
-            if (ok && stagingFile.exists()) {
+            if (ok && stagingFile.exists() && stagingFile.length() > 0L) {
                 val finalLocation = if (destination == StorageDestination.PUBLIC_FOLDER) {
-                    exportToMediaStore(stagingFile, baseName, ext, task.isVideo) ?: stagingFile.absolutePath
+                    exportToMediaStore(stagingFile, baseName, task.title, task.artist, ext, task.isVideo) ?: stagingFile.absolutePath
                 } else {
                     stagingFile.absolutePath
                 }
                 emit(DownloadProgressEvent(task.id, 1f, DownloadStatus.COMPLETED, savedPath = finalLocation))
                 return@flow
+            } else {
+                stagingFile.delete()
+                emit(
+                    DownloadProgressEvent(
+                        taskId = task.id,
+                        progress = 0f,
+                        status = DownloadStatus.FAILED,
+                        error = errorMessage ?: "Stream download failed — retry in another format",
+                    ),
+                )
+                return@flow
             }
         }
 
-        // Offline fallback sample audio when resolving/network unavailable
+        // Offline bundled demo generation ONLY for non-HTTP demo URLs
         for (pct in listOf(0.25f, 0.58f, 0.88f)) {
             if (cancelledIds.contains(task.id)) {
                 emit(DownloadProgressEvent(task.id, 0f, DownloadStatus.FAILED, error = "Cancelled"))
@@ -159,7 +176,7 @@ class AndroidDownloadManager(
             durationSec = 20,
         )
         val savedPath = if (destination == StorageDestination.PUBLIC_FOLDER) {
-            exportToMediaStore(wavFile, baseName, "wav", isVideo = false) ?: wavFile.absolutePath
+            exportToMediaStore(wavFile, baseName, task.title, task.artist, "wav", isVideo = false) ?: wavFile.absolutePath
         } else {
             wavFile.absolutePath
         }
@@ -167,7 +184,8 @@ class AndroidDownloadManager(
     }.flowOn(Dispatchers.IO)
 
     private fun downloadSimple(url: String, out: File): Boolean = runCatching {
-        val req = Request.Builder().url(url).header("User-Agent", "Mozilla/5.0").build()
+        val ua = com.craftmusic.data.extractor.OkHttpNewPipeDownloader.streamUserAgentForUrl(url)
+        val req = Request.Builder().url(url).header("User-Agent", ua).build()
         client.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) return false
             resp.body?.byteStream()?.use { inp ->
@@ -240,7 +258,14 @@ class AndroidDownloadManager(
         outFile.exists() && outFile.length() > 0L
     }.getOrDefault(false)
 
-    private fun exportToMediaStore(sourceFile: File, title: String, ext: String, isVideo: Boolean): String? =
+    private fun exportToMediaStore(
+        sourceFile: File,
+        fileBaseName: String,
+        trackTitle: String,
+        artist: String,
+        ext: String,
+        isVideo: Boolean,
+    ): String? =
         runCatching {
             val resolver = context.contentResolver
             val mime = when (ext.lowercase()) {
@@ -264,8 +289,12 @@ class AndroidDownloadManager(
                 "${Environment.DIRECTORY_MUSIC}/CraftMusic"
             }
             val values = ContentValues().apply {
-                put(MediaStore.MediaColumns.DISPLAY_NAME, "$title.$ext")
+                put(MediaStore.MediaColumns.DISPLAY_NAME, "$fileBaseName.$ext")
+                put(MediaStore.MediaColumns.TITLE, trackTitle)
                 put(MediaStore.MediaColumns.MIME_TYPE, mime)
+                if (!isVideo) {
+                    put(MediaStore.Audio.Media.ARTIST, artist)
+                }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     put(MediaStore.MediaColumns.RELATIVE_PATH, relPath)
                     put(MediaStore.MediaColumns.IS_PENDING, 1)

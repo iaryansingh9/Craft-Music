@@ -28,25 +28,41 @@ enum class PlayerLayoutStyle(
     val description: String,
 ) {
     YT_CLEAN(
-        "YT Music Clean",
+        "Minimal Clean",
         "Default: Normal",
-        "Minimal top bar (Audio/Video + Dock), swipe-down minimize, clean square art & responsive LYRICS swap.",
+        "Minimal top bar (Audio/Video + Dock), swipe-down minimize, clean square art & bottom LYRICS sheet.",
     ),
-    STANDBY_CLASSIC(
-        "StandBy Classic",
+    AMBIENT_GLASS_DOCK(
+        "Ambient Glass Dock",
         "Default: Desk Dock",
-        "Live digital clock, spotlight lyrics line, 24-bar visualizer & large ambient dock controls.",
+        "Pure #000000 OLED glow, large rounded art/video split, translucent controls & live clock/lyrics.",
     ),
     SPLIT_FADE(
         "Edge-Fade Split",
-        "Muse / Starlight Style",
+        "Split Fade",
         "Full-bleed left artwork fading seamlessly into dark minimalist controls + Up Next pill.",
     ),
     NEBULA_HERO(
         "Nebula Fullscreen Hero",
-        "Weeknd / Nebula Style",
+        "Hero Stage",
         "Edge-to-edge hero art vignette with floating right-rail pills & 3 chunky transport pads.",
     ),
+}
+
+@Serializable
+enum class StreamingSource(
+    val displayName: String,
+    val description: String,
+) {
+    INNERTUBE("InnerTube", "ANDROID_MUSIC & WEB_REMIX engine with Radio queue & Media3 cache"),
+    MYSTIFY("Mystify", "Keyless 320kbps CDN & Mix Queue discovery engine"),
+}
+
+@Serializable
+enum class VideoAspectMode(val label: String) {
+    FIT("Fit"),
+    FILL("Fill"),
+    ZOOM("Zoom"),
 }
 
 @Serializable
@@ -71,13 +87,13 @@ enum class WaveProgressStyle(
     GLASS_PILL(
         "Apple Glass Pill Glow",
         "Glass Pill",
-        "iOS / visionOS",
+        "Spatial Pill",
         "Sleek frosted capsule bar with ambient inner glow and zero knob clutter.",
     ),
     ELASTIC_BEAM(
         "Elastic Sonic Beam",
         "Elastic Beam",
-        "New Spatial Pulse",
+        "Spatial Pulse",
         "Crisp laser rail that arches smoothly into a glowing swell around the playhead.",
     ),
     COMET_RIBBON(
@@ -112,9 +128,10 @@ data class CraftSettings(
     val surfaceStyle: SurfaceStyle = SurfaceStyle.LIQUID_BLUR,
     val blurIntensityPercent: Int = 65,
     val normalLayout: PlayerLayoutStyle = PlayerLayoutStyle.YT_CLEAN,
-    val dockLayout: PlayerLayoutStyle = PlayerLayoutStyle.STANDBY_CLASSIC,
+    val dockLayout: PlayerLayoutStyle = PlayerLayoutStyle.AMBIENT_GLASS_DOCK,
     val normalWaveStyle: WaveProgressStyle = WaveProgressStyle.M3_WAVY,
     val dockWaveStyle: WaveProgressStyle = WaveProgressStyle.COMET_RIBBON,
+    val streamingSource: StreamingSource = StreamingSource.INNERTUBE,
     val storageDestination: StorageDestination = StorageDestination.APP_INTERNAL,
     val preferredAudioCodec: PreferredAudioCodec = PreferredAudioCodec.OPUS,
     val preferredVideoCodec: PreferredVideoCodec = PreferredVideoCodec.AV1_VP9,

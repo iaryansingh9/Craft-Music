@@ -68,10 +68,12 @@ class DesktopDownloadManager : OfflineDownloadManager {
         val targetFile = File(dir, "$baseName.$ext")
 
         if (primaryStreamUrl.startsWith("http://") || primaryStreamUrl.startsWith("https://")) {
+            var failureReason: String? = null
             val streamSucceeded = runCatching {
+                val ua = com.craftmusic.data.extractor.OkHttpNewPipeDownloader.streamUserAgentForUrl(primaryStreamUrl)
                 val req = Request.Builder()
                     .url(primaryStreamUrl)
-                    .header("User-Agent", "Mozilla/5.0")
+                    .header("User-Agent", ua)
                     .build()
 
                 client.newCall(req).execute().use { resp ->
@@ -135,15 +137,34 @@ class DesktopDownloadManager : OfflineDownloadManager {
                     }
                     true
                 }
+            }.onFailure { err ->
+                failureReason = err.message
             }.getOrDefault(false)
 
-            if (streamSucceeded && targetFile.exists()) {
+            if (streamSucceeded && targetFile.exists() && targetFile.length() > 0L) {
                 emit(DownloadProgressEvent(task.id, 1f, DownloadStatus.COMPLETED, savedPath = targetFile.absolutePath))
                 return@flow
             }
+
+            // Desktop optional yt-dlp download fallback if installed on PATH
+            if (tryDownloadWithYtDlp(task, targetFile)) {
+                emit(DownloadProgressEvent(task.id, 1f, DownloadStatus.COMPLETED, savedPath = targetFile.absolutePath))
+                return@flow
+            }
+
+            targetFile.delete()
+            emit(
+                DownloadProgressEvent(
+                    taskId = task.id,
+                    progress = 0f,
+                    status = DownloadStatus.FAILED,
+                    error = failureReason ?: "Desktop stream download failed",
+                ),
+            )
+            return@flow
         }
 
-        // Offline bundled/fallback generation so offline downloads always produce a real playable local file
+        // Offline bundled demo generation ONLY for non-HTTP demo items
         val fallbackWav = File(dir, "$baseName.wav")
         for (step in listOf(0.25f, 0.55f, 0.85f)) {
             if (cancelledIds.contains(task.id)) {
@@ -168,8 +189,37 @@ class DesktopDownloadManager : OfflineDownloadManager {
         emit(DownloadProgressEvent(task.id, 1f, DownloadStatus.COMPLETED, savedPath = fallbackWav.absolutePath))
     }.flowOn(Dispatchers.IO)
 
+    private fun findYtDlpExecutable(): String? {
+        val names = listOf("yt-dlp", "yt-dlp.exe")
+        for (dir in System.getenv("PATH").orEmpty().split(File.pathSeparator)) {
+            for (name in names) {
+                val f = File(dir, name)
+                if (f.exists() && f.canExecute()) return f.absolutePath
+            }
+        }
+        return null
+    }
+
+    private fun tryDownloadWithYtDlp(task: DownloadTask, targetFile: File): Boolean {
+        val exe = findYtDlpExecutable() ?: return false
+        if (task.trackId.length != 11) return false
+        return runCatching {
+            val formatArg = if (task.isVideo) "bestvideo[height<=1080]+bestaudio/best" else "bestaudio/best"
+            val proc = ProcessBuilder(
+                exe,
+                "-f",
+                formatArg,
+                "-o",
+                targetFile.absolutePath,
+                "https://www.youtube.com/watch?v=${task.trackId}",
+            ).redirectErrorStream(true).start()
+            proc.waitFor(180, TimeUnit.SECONDS) && proc.exitValue() == 0 && targetFile.exists() && targetFile.length() > 0L
+        }.getOrDefault(false)
+    }
+
     private fun downloadToFile(url: String, out: File): Boolean = runCatching {
-        val req = Request.Builder().url(url).header("User-Agent", "Mozilla/5.0").build()
+        val ua = com.craftmusic.data.extractor.OkHttpNewPipeDownloader.streamUserAgentForUrl(url)
+        val req = Request.Builder().url(url).header("User-Agent", ua).build()
         client.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) return false
             val body = resp.body ?: return false

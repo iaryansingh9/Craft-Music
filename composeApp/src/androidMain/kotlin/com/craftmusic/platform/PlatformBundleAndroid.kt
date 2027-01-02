@@ -52,8 +52,8 @@ class AndroidPlatformBundle(context: Context) : CraftPlatformBundle {
     override fun CraftBrandIcon(modifier: Modifier) {
         val logoBitmap = remember(appContext) {
             runCatching {
-                ContextCompat.getDrawable(appContext, R.mipmap.ic_launcher)
-                    ?.toBitmap(128, 128)
+                ContextCompat.getDrawable(appContext, R.drawable.craft_brand_logo)
+                    ?.toBitmap(256, 256)
                     ?.asImageBitmap()
             }.getOrNull()
         }
@@ -62,7 +62,7 @@ class AndroidPlatformBundle(context: Context) : CraftPlatformBundle {
                 bitmap = logoBitmap,
                 contentDescription = "Craft Music logo",
                 contentScale = ContentScale.Crop,
-                modifier = modifier.clip(RoundedCornerShape(10.dp)),
+                modifier = modifier.clip(RoundedCornerShape(12.dp)),
             )
         } else {
             Box(

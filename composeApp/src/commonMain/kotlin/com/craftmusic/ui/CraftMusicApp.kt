@@ -99,15 +99,24 @@ fun CraftMusicApp(
                         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                             when (state.currentScreen) {
                                 AppScreen.HOME -> {
+                                    val homeTracks = if (state.settings.offlineOnlyMode) {
+                                        state.tracks.filter { it.isPlayableOffline || it.isLocal }
+                                    } else {
+                                        state.tracks.filter { !it.isLocal }
+                                    }
                                     HomeScreen(
-                                        tracks = state.tracks.filter { !it.isLocal },
+                                        tracks = homeTracks,
                                         playlists = state.playlists,
                                         activeTrackId = state.currentTrack?.id,
                                         isOfflineOnly = state.settings.offlineOnlyMode,
+                                        streamingSource = state.settings.streamingSource,
                                         onPlayTrack = { track, q -> viewModel.playTrack(track, q) },
                                         onOpenSearch = { viewModel.navigate(AppScreen.SEARCH) },
                                         onOpenSettings = { viewModel.navigate(AppScreen.SETTINGS) },
                                         onOpenDeskDock = { viewModel.navigate(AppScreen.DESK_DOCK) },
+                                        onOpenLocalMedia = { viewModel.navigate(AppScreen.LOCAL) },
+                                        onSelectStreamingSource = { viewModel.selectStreamingSource(it) },
+                                        onToggleOfflineOnly = { enabled -> viewModel.toggleOfflineOnly(enabled) },
                                         onRefreshFeed = { viewModel.refreshHomeFeed() },
                                         onToggleLike = { viewModel.toggleLike(it) },
                                         onDownloadClick = { viewModel.openDownloadModal(it) },
@@ -142,7 +151,7 @@ fun CraftMusicApp(
 
                                 AppScreen.LOCAL -> {
                                     LocalMediaScreen(
-                                        localTracks = state.tracks.filter { it.isLocal },
+                                        localTracks = state.tracks.filter { it.isLocal || it.isPlayableOffline },
                                         selectedTab = state.localTab,
                                         sortOrder = state.localSort,
                                         filterQuery = state.localFilterQuery,
@@ -198,6 +207,8 @@ fun CraftMusicApp(
                                     SettingsScreen(
                                         settings = state.settings,
                                         onUpdateSettings = { viewModel.updateSettings(it) },
+                                        onSelectStreamingSource = { viewModel.selectStreamingSource(it) },
+                                        onOpenImportModal = { viewModel.openImportModal(true) },
                                         onOpenAbout = { viewModel.navigate(AppScreen.ABOUT) },
                                     )
                                 }
@@ -216,7 +227,7 @@ fun CraftMusicApp(
                             }
                         }
 
-                        if (state.currentScreen != AppScreen.NOW_PLAYING && state.currentScreen != AppScreen.DESK_DOCK) {
+                        if (state.isMiniPlayerVisible && state.currentScreen != AppScreen.NOW_PLAYING && state.currentScreen != AppScreen.DESK_DOCK) {
                             PersistentPlayerBar(
                                 track = state.currentTrack,
                                 isPlaying = state.isPlaying,
@@ -231,13 +242,14 @@ fun CraftMusicApp(
                                 onSeekFraction = { viewModel.seekToFraction(it) },
                                 onMaximize = { viewModel.navigate(AppScreen.NOW_PLAYING) },
                                 onOpenDeskDock = { viewModel.navigate(AppScreen.DESK_DOCK) },
+                                onDismissMiniPlayer = { viewModel.dismissAndStopMiniPlayer() },
                             )
-                            if (!useDesktopChrome) {
-                                MobileBottomNavBar(
-                                    currentScreen = state.currentScreen,
-                                    onNavigate = { viewModel.navigate(it) },
-                                )
-                            }
+                        }
+                        if (!useDesktopChrome) {
+                            MobileBottomNavBar(
+                                currentScreen = state.currentScreen,
+                                onNavigate = { viewModel.navigate(it) },
+                            )
                         }
                     }
                 }
@@ -249,6 +261,15 @@ fun CraftMusicApp(
                 enter = slideInVertically { it } + fadeIn(),
                 exit = slideOutVertically { it } + fadeOut(),
             ) {
+                val activeAudioOpts = state.activeStreamBundle?.audioOptions.orEmpty()
+                val activeVideoOpts = state.activeStreamBundle?.videoOptions.orEmpty()
+                val relatedList = state.activeStreamBundle?.relatedTracks
+                    ?.takeIf { it.isNotEmpty() }
+                    ?: state.tracks.filter {
+                        it.id != state.currentTrack?.id &&
+                            (state.settings.offlineOnlyMode || !it.isLocal)
+                    }
+
                 NowPlayingScreen(
                     track = state.currentTrack,
                     isPlaying = state.isPlaying,
@@ -260,17 +281,26 @@ fun CraftMusicApp(
                     waveStyle = state.settings.normalWaveStyle,
                     isShuffle = state.isShuffle,
                     isLyricsVisible = state.isLyricsVisible,
+                    queue = state.queue,
+                    relatedTracks = relatedList,
+                    audioOptions = activeAudioOpts,
+                    videoOptions = activeVideoOpts,
+                    selectedQualityLabel = state.selectedQualityLabel,
                     onTogglePlay = { viewModel.togglePlayPause() },
                     onNext = { viewModel.skipNext() },
                     onPrevious = { viewModel.skipPrevious() },
                     onSeekFraction = { viewModel.seekToFraction(it) },
+                    onSeekByDelta = { viewModel.seekByDeltaSeconds(it) },
                     onSwitchMode = { viewModel.switchPlaybackMode(it) },
+                    onSelectQuality = { viewModel.selectStreamQuality(it) },
+                    onPlayTrack = { selected -> viewModel.playTrack(selected, state.queue) },
                     onToggleShuffle = { viewModel.toggleShuffle() },
                     onToggleLike = { state.currentTrack?.let { viewModel.toggleLike(it) } },
                     onToggleLyrics = { viewModel.toggleLyrics() },
                     onDownloadClick = { state.currentTrack?.let { viewModel.openDownloadModal(it) } },
                     onAddToPlaylist = { state.currentTrack?.let { viewModel.openCreatePlaylistModal(it) } },
                     onOpenDeskDock = { viewModel.navigate(AppScreen.DESK_DOCK) },
+                    onEnterFullscreenVideo = { viewModel.setVideoFullscreen(true) },
                     onMinimize = { viewModel.minimizeOverlayPlayer() },
                     videoStageContent = { tr, mod ->
                         platformBundle.VideoPlayerSurface(track = tr, isVideoMode = true, modifier = mod)
@@ -293,6 +323,9 @@ fun CraftMusicApp(
                     dockLayoutStyle = state.settings.dockLayout,
                     dockWaveStyle = state.settings.dockWaveStyle,
                     isWakeLockActive = state.isWakeLockActive,
+                    isFullVideoInDock = state.isDockFullVideo,
+                    onSwitchMode = { viewModel.switchPlaybackMode(it) },
+                    onToggleFullVideo = { viewModel.toggleDockFullVideo() },
                     onTogglePlay = { viewModel.togglePlayPause() },
                     onNext = { viewModel.skipNext() },
                     onPrevious = { viewModel.skipPrevious() },
@@ -303,6 +336,43 @@ fun CraftMusicApp(
                         platformBundle.VideoPlayerSurface(track = tr, isVideoMode = true, modifier = mod)
                     },
                 )
+            }
+
+            // Dedicated Full-Screen Video Player Overlay (online & local/offline videos)
+            AnimatedVisibility(
+                visible = state.isVideoFullscreen && state.currentTrack != null,
+                enter = fadeIn(),
+                exit = fadeOut(),
+            ) {
+                state.currentTrack?.let { fsTrack ->
+                    com.craftmusic.ui.screens.VideoFullscreenOverlay(
+                        track = fsTrack,
+                        isPlaying = state.isPlaying,
+                        positionSeconds = state.positionSeconds,
+                        durationSeconds = state.durationSeconds,
+                        waveStyle = state.settings.normalWaveStyle,
+                        qualityOptions = state.activeStreamBundle?.videoOptions.orEmpty(),
+                        selectedQualityLabel = state.selectedQualityLabel,
+                        aspectMode = state.videoAspectMode,
+                        playbackSpeed = state.playbackSpeed,
+                        supportsPiP = platformBundle.systemHooks.supportsPictureInPicture,
+                        onTogglePlay = { viewModel.togglePlayPause() },
+                        onPrevious = { viewModel.skipPrevious() },
+                        onNext = { viewModel.skipNext() },
+                        onSeekFraction = { viewModel.seekToFraction(it) },
+                        onSeekByDelta = { viewModel.seekByDeltaSeconds(it) },
+                        onSelectQuality = { viewModel.selectStreamQuality(it) },
+                        onCycleAspectMode = { viewModel.cycleVideoAspectMode() },
+                        onSelectSpeed = { viewModel.setPlaybackSpeed(it) },
+                        onEnterPiP = { viewModel.enterPictureInPicture() },
+                        onAdjustBrightness = { platformBundle.systemHooks.adjustScreenBrightness(it) },
+                        onAdjustVolume = { platformBundle.systemHooks.adjustMediaVolume(it) },
+                        onExitFullscreen = { viewModel.setVideoFullscreen(false) },
+                        videoStageContent = { tr, mod ->
+                            platformBundle.VideoPlayerSurface(track = tr, isVideoMode = true, modifier = mod)
+                        },
+                    )
+                }
             }
 
             // Floating Status Toast Banner

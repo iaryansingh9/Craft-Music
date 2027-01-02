@@ -36,8 +36,12 @@ class CraftLocalRepository(
             .asFlow()
             .mapToOneOrNull(Dispatchers.IO)
             .map { raw ->
-                if (raw.isNullOrBlank()) CraftSettings()
-                else runCatching { json.decodeFromString<CraftSettings>(raw) }.getOrDefault(CraftSettings())
+                if (raw.isNullOrBlank()) {
+                    CraftSettings()
+                } else {
+                    val migrated = raw.replace("\"STANDBY_CLASSIC\"", "\"AMBIENT_GLASS_DOCK\"")
+                    runCatching { json.decodeFromString<CraftSettings>(migrated) }.getOrDefault(CraftSettings())
+                }
             }
 
     suspend fun saveSettings(settings: CraftSettings) = withContext(Dispatchers.IO) {
@@ -249,6 +253,10 @@ class CraftLocalRepository(
         val keepOffline = (existing?.isOfflineAvailable ?: 0L) == 1L || t.isOfflineAvailable
         val offlinePath = existing?.offlineFilePath ?: t.offlineFilePath
         val liked = (existing?.isLiked ?: 0L) == 1L || t.isLiked
+        val localFlag = (existing?.isLocal ?: 0L) == 1L || t.isLocal ||
+            t.id.startsWith("ms_") || t.id.startsWith("local_") ||
+            t.sourceUrl.startsWith("content://") || t.sourceUrl.startsWith("file://")
+        val localPath = existing?.localFilePath ?: t.localFilePath ?: if (localFlag) t.sourceUrl else null
         queries.upsertTrack(
             id = t.id,
             sourceUrl = t.sourceUrl,
@@ -269,11 +277,16 @@ class CraftLocalRepository(
             isOfflineAvailable = if (keepOffline) 1L else 0L,
             offlineFilePath = offlinePath,
             needsMetadataHydration = if (t.needsMetadataHydration) 1L else 0L,
+            isLocal = if (localFlag) 1L else 0L,
+            localFilePath = localPath,
         )
     }
 
     private fun TrackEntity.toModel(): MediaTrack {
         val parsedLyrics = runCatching { json.decodeFromString<List<LyricLine>>(lyricsJson) }.getOrDefault(emptyList())
+        val resolvedIsLocal = isLocal == 1L ||
+            id.startsWith("ms_") || id.startsWith("local_") ||
+            sourceUrl.startsWith("content://") || sourceUrl.startsWith("file://")
         return MediaTrack(
             id = id,
             sourceUrl = sourceUrl,
@@ -288,6 +301,8 @@ class CraftLocalRepository(
             mood = mood,
             ambientColors = AmbientColors(dominantArgb, vibrantArgb, darkArgb),
             lyrics = parsedLyrics,
+            isLocal = resolvedIsLocal,
+            localFilePath = localFilePath ?: if (resolvedIsLocal) sourceUrl else null,
             isLiked = isLiked == 1L,
             isOfflineAvailable = isOfflineAvailable == 1L,
             offlineFilePath = offlineFilePath,
@@ -314,7 +329,35 @@ class CraftLocalRepository(
 
     private fun seedInitialDataIfNeeded() {
         val existingPlaylists = queries.selectAllPlaylists().executeAsList()
-        if (existingPlaylists.isNotEmpty()) return
+        if (existingPlaylists.isNotEmpty()) {
+            // Migrate older broken livestream IDs and fix any legacy unflagged local rows
+            val deprecatedLiveIds = setOf("jfKfPfyJRdk", "5qap5aO4i9A", "4xDzrJKXOOY")
+            val existingTracks = queries.selectAllTracks().executeAsList()
+            val needsLiveMigration = existingTracks.any { it.id in deprecatedLiveIds }
+            val needsLocalFlagFix = existingTracks.any {
+                it.isLocal == 0L && (
+                    it.id.startsWith("ms_") || it.id.startsWith("local_") ||
+                        it.sourceUrl.startsWith("content://") || it.sourceUrl.startsWith("file://")
+                    )
+            }
+            if (needsLiveMigration || needsLocalFlagFix) {
+                queries.transaction {
+                    if (needsLiveMigration) {
+                        SEEDED_TRACKS.forEach { upsertTrackInternal(it) }
+                    }
+                    if (needsLocalFlagFix) {
+                        existingTracks.forEach { row ->
+                            if (row.id.startsWith("ms_") || row.id.startsWith("local_") ||
+                                row.sourceUrl.startsWith("content://") || row.sourceUrl.startsWith("file://")
+                            ) {
+                                upsertTrackInternal(row.toModel().copy(isLocal = true, localFilePath = row.localFilePath ?: row.sourceUrl))
+                            }
+                        }
+                    }
+                }
+            }
+            return
+        }
 
         val now = System.currentTimeMillis()
         queries.transaction {
@@ -322,21 +365,21 @@ class CraftLocalRepository(
             SEEDED_TRACKS.forEach { upsertTrackInternal(it) }
 
             queries.upsertPlaylist(LIKED_PLAYLIST_ID, "Liked Songs", "Local Favorites", 1L, now)
-            listOf("jfKfPfyJRdk", "aqz-KE-bpKQ", "M7lc1UVf-VE").forEachIndexed { idx, id ->
+            listOf("aqz-KE-bpKQ", "M7lc1UVf-VE", "kJQP7kiw5Fk").forEachIndexed { idx, id ->
                 queries.insertPlaylistRef(LIKED_PLAYLIST_ID, id, idx.toLong())
             }
 
             queries.upsertPlaylist("pl_night_drive", "Night Drive Mix", "Custom Playlist", 0L, now - 10_000)
-            listOf("4xDzrJKXOOY", "jfKfPfyJRdk", "aqz-KE-bpKQ").forEachIndexed { idx, id ->
+            listOf("kJQP7kiw5Fk", "JGwWNGJdvx8", "aqz-KE-bpKQ").forEachIndexed { idx, id ->
                 queries.insertPlaylistRef("pl_night_drive", id, idx.toLong())
             }
 
-            queries.upsertPlaylist("pl_deep_focus", "Deep Focus & Coding", "Custom Playlist", 0L, now - 20_000)
-            listOf("jfKfPfyJRdk", "5qap5aO4i9A").forEachIndexed { idx, id ->
+            queries.upsertPlaylist("pl_deep_focus", "Chill & Visual Sets", "Custom Playlist", 0L, now - 20_000)
+            listOf("M7lc1UVf-VE", "dQw4w9WgXcQ", "EngW7tLk6R8").forEachIndexed { idx, id ->
                 queries.insertPlaylistRef("pl_deep_focus", id, idx.toLong())
             }
 
-            listOf("Lofi Beats", "Synthwave Radio", "Big Buck Bunny 4K", "Indie Focus").forEachIndexed { idx, q ->
+            listOf("Chill Acoustic", "Big Buck Bunny 4K", "Arijit Singh Songs", "Indie Focus").forEachIndexed { idx, q ->
                 queries.upsertSearchHistory(q, now - idx * 5_000L)
             }
         }
@@ -346,48 +389,6 @@ class CraftLocalRepository(
         const val LIKED_PLAYLIST_ID = "pl_liked"
 
         val SEEDED_TRACKS = listOf(
-            MediaTrack(
-                id = "jfKfPfyJRdk",
-                sourceUrl = "https://www.youtube.com/watch?v=jfKfPfyJRdk",
-                title = "Lofi Hip Hop Radio — Beats to Study",
-                artist = "Lofi Girl",
-                album = "Midnight Window",
-                durationSeconds = 234,
-                thumbnailUrl = "https://i.ytimg.com/vi/jfKfPfyJRdk/hqdefault.jpg",
-                kind = MediaKind.AUDIO,
-                codecLabel = "OPUS 160k",
-                viewCountLabel = "Live • Stream",
-                mood = "Focus",
-                ambientColors = AmbientColors(0xFFEF4444, 0xFFFCA5A5, 0xFF450A0A),
-                lyrics = listOf(
-                    LyricLine(0, "Warm rain tapping softly against the window glass"),
-                    LyricLine(24, "Lo-fi chords floating through the crimson midnight glow"),
-                    LyricLine(58, "Pages turning slowly while the city hums below"),
-                    LyricLine(95, "Stay inside the rhythm till the morning comes"),
-                    LyricLine(145, "Every steady beat calming down the noise"),
-                ),
-                isLiked = true,
-            ),
-            MediaTrack(
-                id = "4xDzrJKXOOY",
-                sourceUrl = "https://www.youtube.com/watch?v=4xDzrJKXOOY",
-                title = "Synthwave Chill — Neon Highway",
-                artist = "Lofi Synth",
-                album = "Neon Tokyo",
-                durationSeconds = 218,
-                thumbnailUrl = "https://i.ytimg.com/vi/4xDzrJKXOOY/hqdefault.jpg",
-                kind = MediaKind.VIDEO,
-                codecLabel = "AV1 1080p",
-                viewCountLabel = "4.2M views",
-                mood = "Chill",
-                ambientColors = AmbientColors(0xFF3B82F6, 0xFF93C5FD, 0xFF081938),
-                lyrics = listOf(
-                    LyricLine(0, "Neon reflections shimmer across wet asphalt"),
-                    LyricLine(30, "Analog pads rising under cobalt city skies"),
-                    LyricLine(72, "Cruising past midnight on an empty coastal bridge"),
-                    LyricLine(125, "Every synth arpeggio glowing electric blue"),
-                ),
-            ),
             MediaTrack(
                 id = "aqz-KE-bpKQ",
                 sourceUrl = "https://www.youtube.com/watch?v=aqz-KE-bpKQ",
@@ -430,22 +431,61 @@ class CraftLocalRepository(
                 isLiked = true,
             ),
             MediaTrack(
-                id = "5qap5aO4i9A",
-                sourceUrl = "https://www.youtube.com/watch?v=5qap5aO4i9A",
-                title = "Deep Focus — Rain & Piano",
-                artist = "Calm Horizon",
-                album = "Study Tapes",
-                durationSeconds = 248,
-                thumbnailUrl = "https://i.ytimg.com/vi/5qap5aO4i9A/hqdefault.jpg",
+                id = "kJQP7kiw5Fk",
+                sourceUrl = "https://www.youtube.com/watch?v=kJQP7kiw5Fk",
+                title = "Despacito — Acoustic Visual Mix",
+                artist = "Luis Fonsi",
+                album = "VIDA",
+                durationSeconds = 281,
+                thumbnailUrl = "https://i.ytimg.com/vi/kJQP7kiw5Fk/hqdefault.jpg",
+                kind = MediaKind.VIDEO,
+                codecLabel = "MP4 720p",
+                viewCountLabel = "8.5B views",
+                mood = "Commute",
+                ambientColors = AmbientColors(0xFFEF4444, 0xFFFCA5A5, 0xFF450A0A),
+                lyrics = listOf(
+                    LyricLine(0, "Warm coastal breeze lifting every acoustic chord"),
+                    LyricLine(36, "Slow island rhythm echoing along the bay"),
+                    LyricLine(84, "Sunlight fading over vibrant lantern streets"),
+                ),
+                isLiked = true,
+            ),
+            MediaTrack(
+                id = "JGwWNGJdvx8",
+                sourceUrl = "https://www.youtube.com/watch?v=JGwWNGJdvx8",
+                title = "Shape of You — Studio Session",
+                artist = "Ed Sheeran",
+                album = "Divide",
+                durationSeconds = 263,
+                thumbnailUrl = "https://i.ytimg.com/vi/JGwWNGJdvx8/hqdefault.jpg",
                 kind = MediaKind.AUDIO,
-                codecLabel = "M4A 192k",
-                viewCountLabel = "1.8M streams",
-                mood = "Focus",
+                codecLabel = "OPUS 160k",
+                viewCountLabel = "6.3B streams",
+                mood = "Workout",
+                ambientColors = AmbientColors(0xFF3B82F6, 0xFF93C5FD, 0xFF081938),
+                lyrics = listOf(
+                    LyricLine(0, "Crisp percussion groove locking in the tempo"),
+                    LyricLine(40, "Marimba plucks dancing beneath cobalt stage lights"),
+                    LyricLine(92, "Late evening melody carrying through the night"),
+                ),
+            ),
+            MediaTrack(
+                id = "dQw4w9WgXcQ",
+                sourceUrl = "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+                title = "Never Gonna Give You Up",
+                artist = "Rick Astley",
+                album = "Whenever You Need Somebody",
+                durationSeconds = 213,
+                thumbnailUrl = "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg",
+                kind = MediaKind.VIDEO,
+                codecLabel = "VP9 1080p",
+                viewCountLabel = "1.6B views",
+                mood = "Energize",
                 ambientColors = AmbientColors(0xFF818CF8, 0xFFC7D2FE, 0xFF1E1B4B),
                 lyrics = listOf(
-                    LyricLine(0, "Soft felt hammers over midnight piano keys"),
-                    LyricLine(45, "Rainy cadence keeping focus calm and clear"),
-                    LyricLine(110, "Uninterrupted flow from dusk until dawn"),
+                    LyricLine(0, "Classic analog synth brass ringing crystal bright"),
+                    LyricLine(35, "Stepping into rhythm with the eighties bassline"),
+                    LyricLine(76, "Clean lossless chorus lifting up the room"),
                 ),
             ),
             MediaTrack(
@@ -457,9 +497,9 @@ class CraftLocalRepository(
                 durationSeconds = 205,
                 thumbnailUrl = "https://i.ytimg.com/vi/EngW7tLk6R8/hqdefault.jpg",
                 kind = MediaKind.VIDEO,
-                codecLabel = "AV1 720p",
+                codecLabel = "MP4 720p",
                 viewCountLabel = "1.1M views",
-                mood = "Commute",
+                mood = "Focus",
                 ambientColors = AmbientColors(0xFFF43F5E, 0xFFFB923C, 0xFF3B0717),
                 lyrics = listOf(
                     LyricLine(0, "Subway doors closing to a crisp bassline groove"),

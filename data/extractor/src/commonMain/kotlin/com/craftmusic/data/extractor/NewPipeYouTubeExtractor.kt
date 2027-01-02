@@ -9,7 +9,18 @@ import com.craftmusic.core.model.SearchFilterTab
 import com.craftmusic.core.model.StreamCandidate
 import com.craftmusic.core.model.TrackStreamsBundle
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.Request
 import org.schabi.newpipe.extractor.Image
 import org.schabi.newpipe.extractor.MediaFormat
 import org.schabi.newpipe.extractor.NewPipe
@@ -21,15 +32,27 @@ import org.schabi.newpipe.extractor.search.SearchInfo
 import org.schabi.newpipe.extractor.stream.AudioStream
 import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
+import org.schabi.newpipe.extractor.stream.StreamType
 import org.schabi.newpipe.extractor.stream.VideoStream
+import java.net.URLEncoder
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
+
+private data class CachedStreamEntry(
+    val bundle: TrackStreamsBundle,
+    val fetchedAtMs: Long,
+)
 
 class NewPipeYouTubeExtractor(
     private val downloader: OkHttpNewPipeDownloader = OkHttpNewPipeDownloader(),
 ) : StreamExtractorRepository {
 
-    init {
-        ensureInitialized(downloader)
+    private val streamCache = ConcurrentHashMap<String, CachedStreamEntry>()
+    private val lyricsCache = ConcurrentHashMap<String, List<LyricLine>>()
+    private val jsonParser = Json { ignoreUnknownKeys = true; isLenient = true }
+
+    override fun prewarm() {
+        runCatching { ensureInitialized(downloader) }
     }
 
     override suspend fun getHomeFeed(): Result<List<MediaTrack>> = withContext(Dispatchers.IO) {
@@ -43,20 +66,89 @@ class NewPipeYouTubeExtractor(
             val kioskInfo = KioskInfo.getInfo(service, kioskUrl)
             kioskInfo.relatedItems
                 .filterIsInstance<StreamInfoItem>()
+                .filter { it.duration > 0 && it.streamType != StreamType.LIVE_STREAM }
                 .take(24)
                 .mapIndexed { idx, item -> item.toMediaTrack(MediaKind.AUDIO, idx) }
+        }
+    }
+
+    private val innerTube = InnerTubeMusicClient()
+
+    override suspend fun getHomeFeed(
+        source: com.craftmusic.core.model.StreamingSource,
+    ): Result<List<MediaTrack>> = withContext(Dispatchers.IO) {
+        runCatching {
+            when (source) {
+                com.craftmusic.core.model.StreamingSource.MYSTIFY -> {
+                    val queries = listOf(
+                        "trending english hits",
+                        "arijit singh top songs",
+                        "synthwave chill mix",
+                    )
+                    val combined = LinkedHashMap<String, MediaTrack>()
+                    coroutineScope {
+                        val jobs = queries.map { q ->
+                            async { searchSaavnTracks(q, limit = 8) }
+                        }
+                        for (job in jobs) {
+                            job.await().forEach { tr -> combined.putIfAbsent(tr.id, tr) }
+                        }
+                    }
+                    if (combined.size < 8) {
+                        innerTube.fetchHomeFeed(limit = 16).forEach { tr -> combined.putIfAbsent(tr.id, tr) }
+                    }
+                    combined.values.take(22)
+                }
+
+                com.craftmusic.core.model.StreamingSource.INNERTUBE -> {
+                    val itHome = innerTube.fetchHomeFeed(limit = 22)
+                    if (itHome.size >= 8) {
+                        itHome
+                    } else {
+                        val legacy = getHomeFeed().getOrDefault(emptyList())
+                        (itHome + legacy).distinctBy { it.id }.take(22)
+                    }
+                }
+            }
         }
     }
 
     override suspend fun search(
         query: String,
         filter: SearchFilterTab,
+    ): Result<List<MediaTrack>> = search(
+        query = query,
+        filter = filter,
+        source = com.craftmusic.core.model.StreamingSource.INNERTUBE,
+    )
+
+    override suspend fun search(
+        query: String,
+        filter: SearchFilterTab,
+        source: com.craftmusic.core.model.StreamingSource,
     ): Result<List<MediaTrack>> = withContext(Dispatchers.IO) {
         runCatching {
             val cleanedQuery = query.trim()
             if (cleanedQuery.isEmpty()) return@runCatching emptyList()
             ensureInitialized(downloader)
 
+            if (source == com.craftmusic.core.model.StreamingSource.MYSTIFY &&
+                filter != SearchFilterTab.VIDEOS &&
+                filter != SearchFilterTab.PLAYLISTS
+            ) {
+                val fastMusic = searchSaavnTracks(cleanedQuery, limit = 18)
+                if (fastMusic.size >= 6) return@runCatching fastMusic
+                val supplement = innerTube.search(cleanedQuery, filter, limit = 12)
+                return@runCatching (fastMusic + supplement).distinctBy { it.id }
+            }
+
+            // Primary: Fast InnerTube WEB_REMIX / WEB search
+            val innerTubeResults = innerTube.search(cleanedQuery, filter, limit = 24)
+            if (innerTubeResults.size >= 6) {
+                return@runCatching innerTubeResults
+            }
+
+            // Secondary fallback: NewPipe Extractor
             val service = ServiceList.YouTube
             val contentFilters = when (filter) {
                 SearchFilterTab.ALL -> emptyList()
@@ -67,100 +159,519 @@ class NewPipeYouTubeExtractor(
                 SearchFilterTab.PLAYLISTS -> listOf("playlists")
             }
 
-            val qh = service.searchQHFactory.fromQuery(cleanedQuery, contentFilters, "")
-            val searchInfo = SearchInfo.getInfo(service, qh)
             val defaultKind = if (filter == SearchFilterTab.VIDEOS) MediaKind.VIDEO else MediaKind.AUDIO
+            val ytResults = runCatching {
+                val qh = service.searchQHFactory.fromQuery(cleanedQuery, contentFilters, "")
+                val searchInfo = SearchInfo.getInfo(service, qh)
+                searchInfo.relatedItems
+                    .filterIsInstance<StreamInfoItem>()
+                    .filter { it.duration > 0 && it.streamType != StreamType.LIVE_STREAM }
+                    .take(24)
+                    .mapIndexed { idx, item -> item.toMediaTrack(defaultKind, idx) }
+            }.getOrDefault(emptyList())
 
-            searchInfo.relatedItems
-                .filterIsInstance<StreamInfoItem>()
-                .take(30)
-                .mapIndexed { idx, item -> item.toMediaTrack(defaultKind, idx) }
+            val merged = (innerTubeResults + ytResults).distinctBy { it.id }
+            val needsFastRescue = filter != SearchFilterTab.VIDEOS &&
+                filter != SearchFilterTab.PLAYLISTS &&
+                merged.size < 6
+            if (needsFastRescue) {
+                val fastMusic = searchSaavnTracks(cleanedQuery, limit = 10)
+                (merged + fastMusic).distinctBy { it.id }
+            } else {
+                merged
+            }
+        }
+    }
+
+    override suspend fun getRadioQueue(
+        track: MediaTrack,
+        source: com.craftmusic.core.model.StreamingSource,
+    ): Result<List<MediaTrack>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val seedCore = InnerTubeMusicClient.normalizeTitleStatic(track.title)
+            val radioItems = if (track.id.startsWith(SAAVN_PREFIX) || source == com.craftmusic.core.model.StreamingSource.MYSTIFY) {
+                val artistQuery = track.artist
+                    .split(",", "&")
+                    .firstOrNull()
+                    ?.trim()
+                    ?.takeIf { it.isNotBlank() && !it.equals("Unknown Artist", true) }
+                    ?: "trending mix"
+                val mixBatch = searchSaavnTracks("$artistQuery mix", limit = 16)
+                val ytRadio = if (!track.id.startsWith(SAAVN_PREFIX)) {
+                    innerTube.fetchRadioQueue(track.id, track.title, limit = 16)
+                } else emptyList()
+                (mixBatch + ytRadio)
+            } else {
+                innerTube.fetchRadioQueue(track.id, track.title, limit = 24)
+            }
+
+            val seenIds = HashSet<String>().apply { add(track.id) }
+            val seenTitles = HashSet<String>().apply { if (seedCore.isNotBlank()) add(seedCore) }
+            val filtered = mutableListOf<MediaTrack>()
+            for (candidate in radioItems) {
+                if (!seenIds.add(candidate.id)) continue
+                val core = InnerTubeMusicClient.normalizeTitleStatic(candidate.title)
+                if (core.isNotBlank() && !seenTitles.add(core)) continue
+                filtered.add(candidate)
+            }
+
+            if (filtered.isEmpty()) {
+                // Final diverse discovery fallback if Radio returned nothing
+                getHomeFeed(source).getOrDefault(emptyList())
+                    .filter { it.id != track.id && InnerTubeMusicClient.normalizeTitleStatic(it.title) != seedCore }
+            } else {
+                filtered
+            }
         }
     }
 
     override suspend fun resolveStreams(videoIdOrUrl: String): Result<TrackStreamsBundle> =
-        withContext(Dispatchers.IO) {
-            runCatching {
-                ensureInitialized(downloader)
-                val targetUrl = normalizeVideoUrl(videoIdOrUrl)
-                val info = StreamInfo.getInfo(ServiceList.YouTube, targetUrl)
-                val trackId = extractVideoId(info.url).ifBlank { extractVideoId(targetUrl) }
+        resolveTrackStreamsInternal(
+            trackHint = null,
+            videoIdOrUrl = videoIdOrUrl,
+            source = com.craftmusic.core.model.StreamingSource.INNERTUBE,
+        )
 
-                val audioCandidates = info.audioStreams
-                    .mapNotNull { it.toStreamCandidate() }
-                    .sortedWith(
-                        compareByDescending<StreamCandidate> {
-                            it.codec.contains("OPUS", ignoreCase = true)
-                        }.thenByDescending { it.bitrateKbps }
-                    )
+    override suspend fun resolveTrackStreams(
+        track: MediaTrack,
+        source: com.craftmusic.core.model.StreamingSource,
+    ): Result<TrackStreamsBundle> =
+        resolveTrackStreamsInternal(
+            trackHint = track,
+            videoIdOrUrl = track.sourceUrl.ifBlank { track.id },
+            source = source,
+        )
 
-                val progressiveVideoCandidates = info.videoStreams
-                    .mapNotNull { it.toStreamCandidate(isVideoOnly = false) }
-                val adaptiveVideoCandidates = info.videoOnlyStreams
-                    .mapNotNull { it.toStreamCandidate(isVideoOnly = true) }
+    private suspend fun resolveTrackStreamsInternal(
+        trackHint: MediaTrack?,
+        videoIdOrUrl: String,
+        source: com.craftmusic.core.model.StreamingSource = com.craftmusic.core.model.StreamingSource.INNERTUBE,
+    ): Result<TrackStreamsBundle> = withContext(Dispatchers.IO) {
+        runCatching {
+            ensureInitialized(downloader)
+            val cleanInput = videoIdOrUrl.trim()
+            val cacheKey = trackHint?.id?.takeIf { it.isNotBlank() }
+                ?: extractVideoId(cleanInput).ifBlank { cleanInput }
+            val scopedCacheKey = "${source.name}:$cacheKey"
 
-                val allVideoCandidates = (adaptiveVideoCandidates + progressiveVideoCandidates)
-                    .sortedWith(
-                        compareByDescending<StreamCandidate> { parseHeight(it.resolutionLabel) }
-                            .thenByDescending {
-                                it.codec.contains("AV1", ignoreCase = true) ||
-                                    it.codec.contains("VP9", ignoreCase = true)
-                            }
-                            .thenByDescending { it.bitrateKbps }
-                    )
+            val cached = streamCache[scopedCacheKey] ?: streamCache[cacheKey]
+            if (cached != null && (System.currentTimeMillis() - cached.fetchedAtMs) < CACHE_TTL_MS) {
+                return@runCatching cached.bundle
+            }
 
-                val bestAudio = audioCandidates.firstOrNull()
-                val bestAdaptive720Or1080 = adaptiveVideoCandidates
-                    .filter { parseHeight(it.resolutionLabel) in 360..1080 }
-                    .sortedWith(
-                        compareByDescending<StreamCandidate> {
-                            val h = parseHeight(it.resolutionLabel)
-                            h == 720 || h == 1080
-                        }
-                            .thenByDescending { parseHeight(it.resolutionLabel) }
-                            .thenByDescending {
-                                it.codec.contains("AV1", ignoreCase = true) ||
-                                    it.codec.contains("VP9", ignoreCase = true)
-                            }
-                    )
-                    .firstOrNull()
-                val bestProgressive = progressiveVideoCandidates
-                    .sortedByDescending { parseHeight(it.resolutionLabel) }
-                    .firstOrNull()
+            // Direct fast-path for Mystify/Saavn CDN music tracks
+            if (cacheKey.startsWith(SAAVN_PREFIX) || cleanInput.startsWith(SAAVN_PREFIX)) {
+                val saavnId = cacheKey.removePrefix(SAAVN_PREFIX)
+                val saavnBundle = fetchSaavnSongById(saavnId, trackHint)
+                    ?: error("Music CDN stream unavailable")
+                streamCache[saavnBundle.track.id] = CachedStreamEntry(saavnBundle, System.currentTimeMillis())
+                streamCache[scopedCacheKey] = CachedStreamEntry(saavnBundle, System.currentTimeMillis())
+                return@runCatching saavnBundle
+            }
 
-                val chosenVideoUrl = bestProgressive?.url ?: bestAdaptive720Or1080?.url
-                val pairedAudioUrl = if (bestProgressive == null && bestAdaptive720Or1080 != null) {
-                    bestAudio?.url
-                } else {
-                    null
+            val targetUrl = normalizeVideoUrl(cleanInput)
+            val ytId = extractVideoId(targetUrl).ifBlank { cacheKey }
+
+            coroutineScope {
+                val ytDeferred = async {
+                    runCatching {
+                        innerTube.resolveStreams(ytId, trackHint)
+                            ?: resolveViaNewPipe(targetUrl, ytId, trackHint)
+                    }
+                }
+                val saavnFallbackDeferred = async {
+                    val q = buildSearchQueryFromHint(trackHint)
+                    if (q.isNotBlank()) {
+                        withTimeoutOrNull(2800L) { fetchFirstSaavnAudio(q) }
+                    } else null
+                }
+                val lyricsDeferred = async {
+                    val title = trackHint?.title.orEmpty()
+                    val artist = trackHint?.artist.orEmpty()
+                    val synced = if (title.isNotBlank() && !title.startsWith("YouTube Track")) {
+                        withTimeoutOrNull(2400L) { fetchSyncedLyrics(title, artist, trackHint?.durationSeconds ?: 0) }
+                            ?: emptyList()
+                    } else emptyList()
+                    if (synced.isNotEmpty()) {
+                        synced
+                    } else {
+                        withTimeoutOrNull(2200L) { innerTube.fetchLyrics(ytId) } ?: emptyList()
+                    }
                 }
 
-                val track = MediaTrack(
-                    id = trackId,
-                    sourceUrl = info.url.ifBlank { targetUrl },
-                    title = info.name.orEmpty().ifBlank { "Untitled Track" },
-                    artist = info.uploaderName.orEmpty().ifBlank { "Unknown Artist" },
-                    album = info.category.orEmpty().ifBlank { "YouTube" },
-                    durationSeconds = info.duration.coerceAtLeast(0L).toInt(),
-                    thumbnailUrl = pickBestThumbnail(info.thumbnails, trackId),
-                    kind = MediaKind.AUDIO,
-                    codecLabel = bestAudio?.codec ?: "OPUS",
-                    viewCountLabel = formatViewCount(info.viewCount),
-                    ambientColors = deriveAmbientPalette(trackId),
-                    needsMetadataHydration = false,
-                )
+                val ytRawResult = ytDeferred.await()
+                val saavnFallback = saavnFallbackDeferred.await()
+                val prefetchedLyrics = lyricsDeferred.await()
 
-                TrackStreamsBundle(
-                    track = track,
-                    bestAudioUrl = bestAudio?.url,
-                    bestVideoUrl = chosenVideoUrl,
-                    pairedAudioForVideoUrl = pairedAudioUrl,
-                    audioOptions = audioCandidates,
-                    videoOptions = allVideoCandidates,
-                    captions = emptyList<LyricLine>(),
-                )
+                val ytResult = ytRawResult.map { rawBundle ->
+                    if (source == com.craftmusic.core.model.StreamingSource.MYSTIFY &&
+                        saavnFallback != null &&
+                        trackHint?.kind != MediaKind.VIDEO
+                    ) {
+                        rawBundle.copy(
+                            bestAudioUrl = saavnFallback.url,
+                            audioOptions = listOf(saavnFallback) + rawBundle.audioOptions.filterNot { it.url == saavnFallback.url },
+                        )
+                    } else {
+                        rawBundle
+                    }
+                }
+
+                val ytBundle = ytResult.getOrNull()
+                if (ytBundle != null && (!ytBundle.bestAudioUrl.isNullOrBlank() || !ytBundle.bestVideoUrl.isNullOrBlank())) {
+                    val finalLyrics = when {
+                        ytBundle.captions.isNotEmpty() -> ytBundle.captions
+                        prefetchedLyrics.isNotEmpty() -> prefetchedLyrics
+                        ytBundle.track.lyrics.isNotEmpty() -> ytBundle.track.lyrics
+                        else -> fetchSyncedLyrics(
+                            ytBundle.track.title,
+                            ytBundle.track.artist,
+                            ytBundle.track.durationSeconds,
+                        )
+                    }
+                    val audioFallbacks = ytBundle.audioOptions.toMutableList()
+                    if (saavnFallback != null) {
+                        audioFallbacks.add(saavnFallback)
+                    }
+                    val enrichedTrack = ytBundle.track.copy(
+                        lyrics = finalLyrics.ifEmpty { ytBundle.track.lyrics },
+                    )
+                    val finalBundle = ytBundle.copy(
+                        track = enrichedTrack,
+                        fallbackAudioUrl = saavnFallback?.url ?: ytBundle.fallbackAudioUrl,
+                        audioOptions = audioFallbacks.distinctBy { it.url },
+                        captions = finalLyrics,
+                    )
+                    streamCache[ytBundle.track.id] = CachedStreamEntry(finalBundle, System.currentTimeMillis())
+                    return@coroutineScope finalBundle
+                }
+
+                // Fallback rescue via Saavn fast audio CDN if YouTube extractor blocked/throttled
+                val fallbackQuery = buildSearchQueryFromHint(trackHint).ifBlank { ytId }
+                val rescueBundle = searchSaavnTracks(fallbackQuery, limit = 1)
+                    .firstOrNull()
+                    ?.let { rescuedTrack -> streamCache[rescuedTrack.id]?.bundle }
+                    ?: saavnFallback?.let { cand ->
+                        val fallbackTrack = (trackHint ?: MediaTrack(
+                            id = ytId,
+                            sourceUrl = targetUrl,
+                            title = ytId,
+                            artist = "Craft Music",
+                            durationSeconds = 0,
+                        )).copy(
+                            codecLabel = cand.codec,
+                            lyrics = prefetchedLyrics.ifEmpty { trackHint?.lyrics.orEmpty() },
+                        )
+                        TrackStreamsBundle(
+                            track = fallbackTrack,
+                            bestAudioUrl = cand.url,
+                            bestVideoUrl = null,
+                            pairedAudioForVideoUrl = null,
+                            fallbackAudioUrl = cand.url,
+                            audioOptions = listOf(cand),
+                            videoOptions = emptyList(),
+                            captions = prefetchedLyrics,
+                        )
+                    }
+
+                if (rescueBundle != null) {
+                    val patched = rescueBundle.copy(
+                        track = (trackHint ?: rescueBundle.track).copy(
+                            codecLabel = rescueBundle.audioOptions.firstOrNull()?.codec ?: "AAC 320k",
+                            lyrics = prefetchedLyrics.ifEmpty { rescueBundle.track.lyrics },
+                        ),
+                        captions = prefetchedLyrics.ifEmpty { rescueBundle.captions },
+                    )
+                    streamCache[ytId] = CachedStreamEntry(patched, System.currentTimeMillis())
+                    return@coroutineScope patched
+                }
+
+                throw ytResult.exceptionOrNull() ?: IllegalStateException("No playable stream found for $ytId")
             }
         }
+    }
+
+    private fun resolveViaNewPipe(
+        targetUrl: String,
+        fallbackId: String,
+        trackHint: MediaTrack?,
+    ): TrackStreamsBundle {
+        val info = StreamInfo.getInfo(ServiceList.YouTube, targetUrl)
+        val trackId = extractVideoId(info.url).ifBlank { fallbackId }
+
+        val audioCandidates = info.audioStreams
+            .mapNotNull { it.toStreamCandidate() }
+            .sortedWith(
+                compareByDescending<StreamCandidate> {
+                    it.codec.contains("M4A", ignoreCase = true) || it.codec.contains("OPUS", ignoreCase = true)
+                }.thenByDescending { it.bitrateKbps }
+            )
+
+        val m4aFallbackAudio = audioCandidates.firstOrNull {
+            it.codec.contains("M4A", ignoreCase = true)
+        } ?: audioCandidates.firstOrNull()
+
+        val progressiveVideoCandidates = info.videoStreams
+            .mapNotNull { it.toStreamCandidate(isVideoOnly = false) }
+        val adaptiveVideoCandidates = info.videoOnlyStreams
+            .mapNotNull { it.toStreamCandidate(isVideoOnly = true) }
+
+        val allVideoCandidates = (progressiveVideoCandidates + adaptiveVideoCandidates)
+            .distinctBy { "${it.resolutionLabel}_${it.codec}_${it.isAdaptiveOnly}" }
+            .sortedWith(
+                compareByDescending<StreamCandidate> { !it.isAdaptiveOnly }
+                    .thenByDescending { parseHeight(it.resolutionLabel) }
+                    .thenByDescending {
+                        it.codec.contains("H.264", ignoreCase = true) ||
+                            it.codec.contains("VP9", ignoreCase = true)
+                    }
+                    .thenByDescending { it.bitrateKbps }
+            )
+
+        val hlsFallback = info.hlsUrl?.takeIf { it.isNotBlank() }
+        val bestAudio = audioCandidates.firstOrNull()
+
+        // Prefer single-connection progressive MP4 (fast 0-stall start + clean seek) or HLS before dual-socket adaptive DASH
+        val bestProgressive = progressiveVideoCandidates
+            .filter { parseHeight(it.resolutionLabel) in 360..1080 }
+            .sortedByDescending { parseHeight(it.resolutionLabel) }
+            .firstOrNull()
+
+        val bestHardwareAdaptiveVideo = adaptiveVideoCandidates
+            .filter { parseHeight(it.resolutionLabel) in 360..1080 }
+            .sortedWith(
+                compareByDescending<StreamCandidate> { parseHeight(it.resolutionLabel) == 720 }
+                    .thenByDescending { parseHeight(it.resolutionLabel) in 480..1080 }
+                    .thenByDescending {
+                        it.codec.contains("H.264", ignoreCase = true) ||
+                            it.codec.contains("VP9", ignoreCase = true)
+                    }
+                    .thenByDescending { parseHeight(it.resolutionLabel) }
+            )
+            .firstOrNull()
+
+        val chosenVideoUrl = bestProgressive?.url ?: hlsFallback ?: bestHardwareAdaptiveVideo?.url
+        val pairedAudioUrl = if (chosenVideoUrl == bestHardwareAdaptiveVideo?.url) bestAudio?.url else null
+        val fallbackVideoUrl = hlsFallback
+            ?: progressiveVideoCandidates.firstOrNull { it.url != chosenVideoUrl }?.url
+            ?: bestHardwareAdaptiveVideo?.url
+
+        val relatedList = info.relatedItems
+            .filterIsInstance<StreamInfoItem>()
+            .filter { it.duration > 0 && it.streamType != StreamType.LIVE_STREAM }
+            .take(10)
+            .mapIndexed { idx, item -> item.toMediaTrack(MediaKind.AUDIO, idx) }
+
+        val track = MediaTrack(
+            id = trackId,
+            sourceUrl = info.url.ifBlank { targetUrl },
+            title = info.name.orEmpty().ifBlank { trackHint?.title.orEmpty().ifBlank { "Untitled Track" } },
+            artist = info.uploaderName.orEmpty().ifBlank { trackHint?.artist.orEmpty().ifBlank { "Unknown Artist" } },
+            album = info.category.orEmpty().ifBlank { "YouTube" },
+            durationSeconds = info.duration.coerceAtLeast(0L).toInt(),
+            thumbnailUrl = pickBestThumbnail(info.thumbnails, trackId),
+            kind = trackHint?.kind ?: MediaKind.AUDIO,
+            codecLabel = bestAudio?.codec ?: "OPUS",
+            viewCountLabel = formatViewCount(info.viewCount),
+            ambientColors = deriveAmbientPalette(trackId),
+            lyrics = trackHint?.lyrics.orEmpty(),
+            needsMetadataHydration = false,
+        )
+
+        return TrackStreamsBundle(
+            track = track,
+            bestAudioUrl = bestAudio?.url ?: bestProgressive?.url ?: hlsFallback,
+            bestVideoUrl = chosenVideoUrl,
+            pairedAudioForVideoUrl = pairedAudioUrl,
+            fallbackAudioUrl = m4aFallbackAudio?.url ?: bestProgressive?.url ?: hlsFallback,
+            fallbackVideoUrl = fallbackVideoUrl,
+            audioOptions = audioCandidates,
+            videoOptions = allVideoCandidates,
+            captions = emptyList(),
+            relatedTracks = relatedList,
+        )
+    }
+
+    private fun buildSearchQueryFromHint(trackHint: MediaTrack?): String {
+        val t = trackHint?.title.orEmpty()
+            .replace(Regex("\\([^)]*\\)|\\[[^]]*]"), "")
+            .replace("Official Video", "", ignoreCase = true)
+            .replace("Lyrical", "", ignoreCase = true)
+            .trim()
+        if (t.isBlank() || t.startsWith("YouTube Track")) return ""
+        val a = trackHint?.artist.orEmpty()
+            .replace("Unknown Artist", "", ignoreCase = true)
+            .replace("YouTube", "", ignoreCase = true)
+            .trim()
+        return "$t $a".trim().take(72)
+    }
+
+    private fun searchSaavnTracks(query: String, limit: Int): List<MediaTrack> = runCatching {
+        val encoded = URLEncoder.encode(query, "UTF-8")
+        val req = Request.Builder()
+            .url("https://saavn.sumit.co/api/search/songs?query=$encoded&limit=$limit")
+            .header("User-Agent", "CraftMusic/1.0")
+            .build()
+        OkHttpNewPipeDownloader.sharedOkHttpClient.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) return emptyList()
+            val body = resp.body?.string().orEmpty()
+            val root = jsonParser.parseToJsonElement(body).jsonObject
+            val results = root["data"]?.jsonObject?.get("results")?.jsonArray ?: return emptyList()
+            results.mapNotNull { el ->
+                val obj = el.jsonObject
+                parseSaavnSongObject(obj)
+            }
+        }
+    }.getOrDefault(emptyList())
+
+    private fun fetchFirstSaavnAudio(query: String): StreamCandidate? = runCatching {
+        searchSaavnTracks(query, limit = 1)
+            .firstOrNull()
+            ?.let { tr -> streamCache[tr.id]?.bundle?.audioOptions?.firstOrNull() }
+    }.getOrNull()
+
+    private fun fetchSaavnSongById(saavnId: String, hint: MediaTrack?): TrackStreamsBundle? = runCatching {
+        val req = Request.Builder()
+            .url("https://saavn.sumit.co/api/songs/$saavnId")
+            .header("User-Agent", "CraftMusic/1.0")
+            .build()
+        OkHttpNewPipeDownloader.sharedOkHttpClient.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) return null
+            val body = resp.body?.string().orEmpty()
+            val root = jsonParser.parseToJsonElement(body).jsonObject
+            val arr = root["data"]?.jsonArray ?: return null
+            val obj = arr.firstOrNull()?.jsonObject ?: return null
+            parseSaavnSongObject(obj, existingHint = hint)
+            streamCache["$SAAVN_PREFIX$saavnId"]?.bundle
+        }
+    }.getOrNull()
+
+    private fun parseSaavnSongObject(obj: JsonObject, existingHint: MediaTrack? = null): MediaTrack? {
+        val rawId = obj["id"]?.jsonPrimitive?.contentOrNull ?: return null
+        val dlArr = obj["downloadUrl"]?.jsonArray ?: return null
+        val candidates = dlArr.mapNotNull { item ->
+            val dObj = item.jsonObject
+            val url = dObj["url"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+            val qStr = dObj["quality"]?.jsonPrimitive?.contentOrNull ?: "160kbps"
+            val kbps = qStr.takeWhile { it.isDigit() }.toIntOrNull() ?: 160
+            StreamCandidate(
+                url = url,
+                formatId = "aac_$kbps",
+                formatLabel = "AAC ($kbps kbps)",
+                containerExtension = "m4a",
+                codec = "AAC",
+                bitrateKbps = kbps,
+                resolutionLabel = "",
+                isVideo = false,
+                isAdaptiveOnly = false,
+            )
+        }.sortedByDescending { it.bitrateKbps }
+
+        if (candidates.isEmpty()) return null
+        val trackId = "$SAAVN_PREFIX$rawId"
+        val title = cleanHtmlEntities(obj["name"]?.jsonPrimitive?.contentOrNull ?: existingHint?.title ?: "Audio Track")
+        val primaryArtists = obj["artists"]?.jsonObject?.get("primary")?.jsonArray
+            ?.mapNotNull { it.jsonObject["name"]?.jsonPrimitive?.contentOrNull }
+            ?.joinToString(", ")
+            .orEmpty()
+            .ifBlank { obj["label"]?.jsonPrimitive?.contentOrNull ?: existingHint?.artist ?: "Craft Music" }
+        val thumb = obj["image"]?.jsonArray
+            ?.lastOrNull()?.jsonObject?.get("url")?.jsonPrimitive?.contentOrNull
+            ?: existingHint?.thumbnailUrl.orEmpty()
+        val albumName = obj["album"]?.jsonObject?.get("name")?.jsonPrimitive?.contentOrNull ?: "Music Stream"
+        val dur = obj["duration"]?.jsonPrimitive?.intOrNull ?: existingHint?.durationSeconds ?: 210
+
+        val track = MediaTrack(
+            id = trackId,
+            sourceUrl = trackId,
+            title = title,
+            artist = cleanHtmlEntities(primaryArtists),
+            album = cleanHtmlEntities(albumName),
+            durationSeconds = dur.coerceAtLeast(15),
+            thumbnailUrl = thumb,
+            kind = MediaKind.AUDIO,
+            codecLabel = "AAC 320k",
+            viewCountLabel = "HD Audio",
+            mood = "Stream",
+            ambientColors = deriveAmbientPalette(trackId),
+            needsMetadataHydration = false,
+        )
+        val bundle = TrackStreamsBundle(
+            track = track,
+            bestAudioUrl = candidates.first().url,
+            bestVideoUrl = null,
+            pairedAudioForVideoUrl = null,
+            fallbackAudioUrl = candidates.getOrNull(1)?.url ?: candidates.first().url,
+            fallbackVideoUrl = null,
+            audioOptions = candidates,
+            videoOptions = emptyList(),
+        )
+        streamCache[trackId] = CachedStreamEntry(bundle, System.currentTimeMillis())
+        return track
+    }
+
+    private fun fetchSyncedLyrics(title: String, artist: String, durationSec: Int): List<LyricLine> {
+        val cleanTitle = title.replace(Regex("\\([^)]*\\)|\\[[^]]*]"), "").trim()
+        if (cleanTitle.length < 2) return emptyList()
+        val key = "${cleanTitle.lowercase()}_${artist.lowercase()}"
+        lyricsCache[key]?.let { return it }
+
+        val parsed = runCatching {
+            val encodedQ = URLEncoder.encode(
+                if (artist.isNotBlank() && !artist.equals("Unknown Artist", true)) "$cleanTitle $artist" else cleanTitle,
+                "UTF-8",
+            )
+            val req = Request.Builder()
+                .url("https://lrclib.net/api/search?q=$encodedQ")
+                .header("User-Agent", "CraftMusic/1.0")
+                .build()
+            OkHttpNewPipeDownloader.sharedOkHttpClient.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return emptyList()
+                val arr = jsonParser.parseToJsonElement(resp.body?.string().orEmpty()).jsonArray
+                val bestMatch = arr.firstOrNull { el ->
+                    !el.jsonObject["syncedLyrics"]?.jsonPrimitive?.contentOrNull.isNullOrBlank()
+                } ?: arr.firstOrNull() ?: return emptyList()
+                val obj = bestMatch.jsonObject
+                val synced = obj["syncedLyrics"]?.jsonPrimitive?.contentOrNull
+                val plain = obj["plainLyrics"]?.jsonPrimitive?.contentOrNull
+                when {
+                    !synced.isNullOrBlank() -> parseLrcLines(synced)
+                    !plain.isNullOrBlank() -> parsePlainLines(plain, durationSec)
+                    else -> emptyList()
+                }
+            }
+        }.getOrDefault(emptyList())
+
+        if (parsed.isNotEmpty()) {
+            lyricsCache[key] = parsed
+        }
+        return parsed
+    }
+
+    private fun parseLrcLines(lrc: String): List<LyricLine> {
+        val regex = Regex("\\[(\\d{1,2}):(\\d{2})(?:\\.\\d{1,3})?\\](.*)")
+        return lrc.lineSequence().mapNotNull { line ->
+            val m = regex.find(line.trim()) ?: return@mapNotNull null
+            val min = m.groupValues[1].toIntOrNull() ?: 0
+            val sec = m.groupValues[2].toIntOrNull() ?: 0
+            val text = m.groupValues[3].trim()
+            if (text.isBlank()) null else LyricLine(min * 60 + sec, text)
+        }.toList()
+    }
+
+    private fun parsePlainLines(plain: String, totalSec: Int): List<LyricLine> {
+        val nonBlank = plain.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.take(40).toList()
+        if (nonBlank.isEmpty()) return emptyList()
+        val span = if (totalSec > 30) totalSec else nonBlank.size * 5
+        val step = (span / nonBlank.size).coerceAtLeast(3)
+        return nonBlank.mapIndexed { idx, txt -> LyricLine(idx * step, txt) }
+    }
+
+    private fun cleanHtmlEntities(text: String): String =
+        text.replace("&amp;", "&")
+            .replace("&quot;", "\"")
+            .replace("&#039;", "'")
+            .replace("&apos;", "'")
 
     override suspend fun extractPlaylist(playlistUrl: String): Result<ExtractedPlaylist> =
         withContext(Dispatchers.IO) {
@@ -229,12 +740,12 @@ class NewPipeYouTubeExtractor(
             id = vid,
             sourceUrl = url,
             title = name.orEmpty().ifBlank { "Untitled Track" },
-            artist = uploaderName.orEmpty().ifBlank { "YouTube" },
-            album = if (defaultKind == MediaKind.VIDEO) "YouTube Video" else "YouTube Music",
+            artist = uploaderName.orEmpty().ifBlank { "Creator" },
+            album = if (defaultKind == MediaKind.VIDEO) "InnerTube Video" else "InnerTube",
             durationSeconds = duration.coerceAtLeast(0L).toInt(),
             thumbnailUrl = pickBestThumbnail(thumbnails, vid),
             kind = defaultKind,
-            codecLabel = if (defaultKind == MediaKind.VIDEO) "AV1 / VP9" else "OPUS",
+            codecLabel = if (defaultKind == MediaKind.VIDEO) "MP4 / VP9" else "OPUS",
             viewCountLabel = formatViewCount(viewCount),
             mood = if (defaultKind == MediaKind.VIDEO) "Video" else "Stream",
             ambientColors = deriveAmbientPalette(vid),
@@ -312,6 +823,8 @@ class NewPipeYouTubeExtractor(
     }
 
     companion object {
+        private const val CACHE_TTL_MS = 20L * 60L * 1000L
+        private const val SAAVN_PREFIX = "saavn_"
         private val YOUTUBE_ID_REGEX = Regex("^[A-Za-z0-9_-]{11}$")
         private val WATCH_PARAM_REGEX = Regex("[?&]v=([A-Za-z0-9_-]{11})")
         private val SHORT_PATH_REGEX = Regex("(?:youtu\\.be/|shorts/|embed/|live/)([A-Za-z0-9_-]{11})")

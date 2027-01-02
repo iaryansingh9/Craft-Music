@@ -1,5 +1,6 @@
 package com.craftmusic.core.database
 
+import app.cash.sqldelight.db.QueryResult
 import app.cash.sqldelight.db.SqlDriver
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import java.io.File
@@ -19,7 +20,7 @@ actual class DatabaseDriverFactory {
                 identifier = null,
                 sql = "PRAGMA user_version;",
                 mapper = { cursor ->
-                    app.cash.sqldelight.db.QueryResult.Value(
+                    QueryResult.Value(
                         if (cursor.next().value) (cursor.getLong(0) ?: 0L) else 0L
                     )
                 },
@@ -34,6 +35,31 @@ actual class DatabaseDriverFactory {
             CraftMusicDatabase.Schema.migrate(driver, currentVersion, CraftMusicDatabase.Schema.version)
             driver.execute(null, "PRAGMA user_version = ${CraftMusicDatabase.Schema.version};", 0)
         }
+        ensureTrackEntityLocalColumns(driver)
         return driver
+    }
+
+    private fun ensureTrackEntityLocalColumns(driver: SqlDriver) {
+        val existingCols = runCatching {
+            driver.executeQuery(
+                identifier = null,
+                sql = "PRAGMA table_info(TrackEntity);",
+                mapper = { cursor ->
+                    val cols = mutableSetOf<String>()
+                    while (cursor.next().value) {
+                        cursor.getString(1)?.let { cols.add(it) }
+                    }
+                    QueryResult.Value(cols)
+                },
+                parameters = 0,
+            ).value
+        }.getOrDefault(emptySet())
+
+        if ("isLocal" !in existingCols) {
+            runCatching { driver.execute(null, "ALTER TABLE TrackEntity ADD COLUMN isLocal INTEGER NOT NULL DEFAULT 0;", 0) }
+        }
+        if ("localFilePath" !in existingCols) {
+            runCatching { driver.execute(null, "ALTER TABLE TrackEntity ADD COLUMN localFilePath TEXT;", 0) }
+        }
     }
 }

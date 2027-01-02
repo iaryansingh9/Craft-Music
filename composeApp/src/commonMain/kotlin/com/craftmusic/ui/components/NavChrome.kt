@@ -96,25 +96,26 @@ fun DesktopSidebar(
                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp),
                 ) {
                     if (brandIcon != null) {
-                        brandIcon(Modifier.size(34.dp))
+                        brandIcon(Modifier.size(42.dp))
                     } else {
                         Box(
                             modifier = Modifier
-                                .size(34.dp)
+                                .size(42.dp)
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(palette.accentSoft),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Icon(Icons.Rounded.MusicNote, contentDescription = null, tint = palette.accent, modifier = Modifier.size(20.dp))
+                            Icon(Icons.Rounded.MusicNote, contentDescription = null, tint = palette.accent, modifier = Modifier.size(22.dp))
                         }
                     }
                     Spacer(Modifier.width(10.dp))
                     Column {
-                        Text("Craft Music", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.5.sp)
+                        Text("Craft Music", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                         Text(
-                            text = if (offlineOnly) "Offline Mode" else "Ad-Free Stream",
+                            text = if (offlineOnly) "Offline Mode" else "Ad-Free Music",
                             color = palette.textMuted,
-                            fontSize = 11.sp,
+                            fontSize = 11.5.sp,
+                            maxLines = 1,
                         )
                     }
                 }
@@ -201,6 +202,7 @@ fun PersistentPlayerBar(
     onNext: () -> Unit,
     onSeekFraction: (Float) -> Unit,
     onMaximize: () -> Unit,
+    onDismissMiniPlayer: () -> Unit,
     onOpenDeskDock: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -214,6 +216,7 @@ fun PersistentPlayerBar(
             .padding(horizontal = if (isCompactMobile) 10.dp else 14.dp, vertical = 6.dp)
             .craftGlobalSwipeGestures(
                 onSwipeUp = onMaximize,
+                onSwipeDown = onDismissMiniPlayer,
                 onSwipeLeft = onNext,
                 onSwipeRight = onPrevious,
             )

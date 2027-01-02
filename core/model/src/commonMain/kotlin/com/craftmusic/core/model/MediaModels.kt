@@ -71,15 +71,18 @@ data class TrackStreamsBundle(
     val bestAudioUrl: String?,
     val bestVideoUrl: String?,
     val pairedAudioForVideoUrl: String?,
+    val fallbackAudioUrl: String? = null,
+    val fallbackVideoUrl: String? = null,
     val audioOptions: List<StreamCandidate>,
     val videoOptions: List<StreamCandidate>,
     val captions: List<LyricLine> = emptyList(),
+    val relatedTracks: List<MediaTrack> = emptyList(),
 )
 
 @Serializable
 data class ExtractedPlaylist(
     val sourceUrl: String,
     val title: String,
-    val curator: String = "YouTube Music",
+    val curator: String = "InnerTube",
     val tracks: List<MediaTrack>,
 )

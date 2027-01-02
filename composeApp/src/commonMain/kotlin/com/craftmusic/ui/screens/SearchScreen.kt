@@ -46,6 +46,7 @@ import com.craftmusic.core.model.SearchFilterTab
 import com.craftmusic.ui.components.CraftTrackListRow
 import com.craftmusic.ui.theme.CraftSurfaceCard
 import com.craftmusic.ui.theme.LocalCraftPalette
+import com.craftmusic.ui.theme.craftChipBorder
 
 @Composable
 fun SearchScreen(
@@ -83,7 +84,7 @@ fun SearchScreen(
         item {
             SectionHeading(
                 title = "Explore & Search",
-                subtitle = "Zero-login YouTube Music & Video extractor + Instant offline filter",
+                subtitle = "Zero-login InnerTube & Mystify extractor + Instant offline filter",
             )
         }
 
@@ -142,7 +143,7 @@ fun SearchScreen(
                         modifier = Modifier
                             .clip(CircleShape)
                             .background(if (selected) palette.accent else palette.bgElevated)
-                            .border(1.dp, if (selected) palette.accent else palette.borderSubtle, CircleShape)
+                            .craftChipBorder(CircleShape, selected = selected)
                             .clickable { onSelectFilter(tab) }
                             .padding(horizontal = 14.dp, vertical = 7.dp),
                     ) {

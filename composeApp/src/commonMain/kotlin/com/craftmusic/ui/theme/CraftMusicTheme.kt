@@ -105,16 +105,16 @@ fun paletteFor(themeId: CraftThemeId): CraftPalette = when (themeId) {
         isDark = true,
         bgPrimary = Color(0xFF000000),
         bgSecondary = Color(0xFF000000),
-        bgElevated = Color(0xFF0A0A0A),
-        cardGlassBase = Color(0xFF090909),
-        cardSolidBase = Color(0xFF060606),
+        bgElevated = Color(0xFF101012),
+        cardGlassBase = Color(0xFF0C0C0E),
+        cardSolidBase = Color(0xFF0F0F12),
         accent = Color(0xFFFFFFFF),
         accentSoft = Color(0x24FFFFFF),
         textPrimary = Color(0xFFFFFFFF),
         textSecondary = Color(0xFFC8C8C8),
         textMuted = Color(0xFF7E7E7E),
-        borderSubtle = Color(0x22FFFFFF),
-        badgeBg = Color(0xFF141414),
+        borderSubtle = Color(0x18FFFFFF),
+        badgeBg = Color(0xFF161618),
         danger = Color(0xFFFF6B6B),
     )
 
@@ -125,13 +125,13 @@ fun paletteFor(themeId: CraftThemeId): CraftPalette = when (themeId) {
         bgSecondary = Color(0xFF202329),
         bgElevated = Color(0xFF272B33),
         cardGlassBase = Color(0xFF262A32),
-        cardSolidBase = Color(0xFF22252C),
+        cardSolidBase = Color(0xFF242830),
         accent = Color(0xFFD6DBE4),
         accentSoft = Color(0x26D6DBE4),
         textPrimary = Color(0xFFF3F4F6),
         textSecondary = Color(0xFFB5BCC7),
         textMuted = Color(0xFF818894),
-        borderSubtle = Color(0x22FFFFFF),
+        borderSubtle = Color(0x18FFFFFF),
         badgeBg = Color(0xFF2E333D),
         danger = Color(0xFFF87171),
     )
@@ -143,13 +143,13 @@ fun paletteFor(themeId: CraftThemeId): CraftPalette = when (themeId) {
         bgSecondary = Color(0xFF13221B),
         bgElevated = Color(0xFF1A2D24),
         cardGlassBase = Color(0xFF182B22),
-        cardSolidBase = Color(0xFF14241C),
+        cardSolidBase = Color(0xFF16271F),
         accent = Color(0xFF6EE7B7),
         accentSoft = Color(0x286EE7B7),
         textPrimary = Color(0xFFECFDF5),
         textSecondary = Color(0xFFB2D8C7),
         textMuted = Color(0xFF78A390),
-        borderSubtle = Color(0x26A7F3D0),
+        borderSubtle = Color(0x1CA7F3D0),
         badgeBg = Color(0xFF1D3529),
         danger = Color(0xFFFCA5A5),
     )
@@ -161,13 +161,13 @@ fun paletteFor(themeId: CraftThemeId): CraftPalette = when (themeId) {
         bgSecondary = Color(0xFFEDE4D4),
         bgElevated = Color(0xFFFAF6EE),
         cardGlassBase = Color(0xFFFDFBF7),
-        cardSolidBase = Color(0xFFFBF8F1),
+        cardSolidBase = Color(0xFFFDF9F2),
         accent = Color(0xFFB45309),
         accentSoft = Color(0x24B45309),
         textPrimary = Color(0xFF29211B),
         textSecondary = Color(0xFF54473B),
         textMuted = Color(0xFF827364),
-        borderSubtle = Color(0x2229211B),
+        borderSubtle = Color(0x1829211B),
         badgeBg = Color(0xFFE7DBC6),
         danger = Color(0xFFB91C1C),
     )
@@ -201,7 +201,7 @@ fun CraftMusicTheme(
             onBackground = palette.textPrimary,
             onSurface = palette.textPrimary,
             onSurfaceVariant = palette.textSecondary,
-            outline = palette.borderSubtle,
+            outline = if (surfaceStyle == SurfaceStyle.SOLID_MATTE) Color.Transparent else palette.borderSubtle,
             error = palette.danger,
         )
     } else {
@@ -215,7 +215,7 @@ fun CraftMusicTheme(
             onBackground = palette.textPrimary,
             onSurface = palette.textPrimary,
             onSurfaceVariant = palette.textSecondary,
-            outline = palette.borderSubtle,
+            outline = if (surfaceStyle == SurfaceStyle.SOLID_MATTE) Color.Transparent else palette.borderSubtle,
             error = palette.danger,
         )
     }
@@ -318,6 +318,20 @@ fun AmbientLightingBackdrop(
     }
 }
 
+@Composable
+fun Modifier.craftChipBorder(
+    shape: Shape,
+    selected: Boolean = false,
+): Modifier {
+    val palette = LocalCraftPalette.current
+    val surface = LocalCraftSurface.current
+    return when {
+        selected -> border(1.4.dp, palette.accent, shape)
+        surface.surfaceStyle == SurfaceStyle.SOLID_MATTE -> this
+        else -> border(0.75.dp, palette.borderSubtle.copy(alpha = 0.42f), shape)
+    }
+}
+
 /**
  * Shared glass/matte card container driven by Surface Style (Liquid Blur vs Solid Matte)
  * and Blur Intensity Slider (0-100%, default 65%).
@@ -346,7 +360,13 @@ fun CraftSurfaceCard(
         } ?: palette.cardGlassBase
         mixed.copy(alpha = alpha.coerceIn(0.32f, 0.94f))
     } else {
-        palette.cardSolidBase
+        tintAccent?.let {
+            Color(
+                red = palette.cardSolidBase.red * 0.90f + it.red * 0.10f,
+                green = palette.cardSolidBase.green * 0.90f + it.green * 0.10f,
+                blue = palette.cardSolidBase.blue * 0.90f + it.blue * 0.10f,
+            )
+        } ?: palette.cardSolidBase
     }
 
     val blurRadius = if (isLiquid && normalizedBlur > 0.02f) (normalizedBlur * 22f).dp else 0.dp
@@ -354,10 +374,16 @@ fun CraftSurfaceCard(
     Box(
         modifier = modifier
             .clip(shape)
-            .border(
-                width = 1.dp,
-                color = if (isLiquid) palette.borderSubtle else palette.borderSubtle.copy(alpha = 0.7f),
-                shape = shape,
+            .then(
+                if (isLiquid) {
+                    Modifier.border(
+                        width = 0.75.dp,
+                        color = palette.borderSubtle.copy(alpha = 0.45f),
+                        shape = shape,
+                    )
+                } else {
+                    Modifier
+                },
             ),
     ) {
         // Blurred backdrop sheet isolated behind crisp foreground content

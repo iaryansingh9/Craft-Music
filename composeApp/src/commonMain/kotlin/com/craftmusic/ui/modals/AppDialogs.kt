@@ -52,6 +52,7 @@ import com.craftmusic.core.model.StorageDestination
 import com.craftmusic.ui.components.CraftArtwork
 import com.craftmusic.ui.theme.CraftSurfaceCard
 import com.craftmusic.ui.theme.LocalCraftPalette
+import com.craftmusic.ui.theme.craftChipBorder
 
 fun buildDownloadPresets(track: MediaTrack): List<DownloadPresetOption> = listOf(
     DownloadPresetOption(
@@ -159,11 +160,7 @@ fun DownloadFormatModal(
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(14.dp))
                                 .background(if (selected) palette.accentSoft else palette.bgElevated)
-                                .border(
-                                    width = 1.dp,
-                                    color = if (selected) palette.accent else palette.borderSubtle,
-                                    shape = RoundedCornerShape(14.dp),
-                                )
+                                .craftChipBorder(RoundedCornerShape(14.dp), selected = selected)
                                 .clickable { selectedPreset = option }
                                 .padding(horizontal = 12.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -232,7 +229,7 @@ private fun StorageOptionPill(
         modifier = modifier
             .clip(RoundedCornerShape(12.dp))
             .background(if (selected) palette.accentSoft else palette.bgElevated)
-            .border(1.dp, if (selected) palette.accent else palette.borderSubtle, RoundedCornerShape(12.dp))
+            .craftChipBorder(RoundedCornerShape(12.dp), selected = selected)
             .clickable(onClick = onClick)
             .padding(vertical = 9.dp, horizontal = 10.dp),
         contentAlignment = Alignment.Center,
@@ -270,7 +267,7 @@ fun ImportYouTubeModal(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Text("Import YouTube Music (No Login)", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                    Text("Import Playlists & CSV (No Login)", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 17.sp)
                     IconButton(onClick = onDismiss) {
                         Icon(Icons.Rounded.Close, contentDescription = "Close", tint = palette.textSecondary)
                     }
@@ -280,7 +277,7 @@ fun ImportYouTubeModal(
                 OutlinedTextField(
                     value = playlistUrl,
                     onValueChange = { playlistUrl = it },
-                    placeholder = { Text("https://music.youtube.com/playlist?list=...") },
+                    placeholder = { Text("https://.../playlist?list=...") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                     colors = OutlinedTextFieldDefaults.colors(

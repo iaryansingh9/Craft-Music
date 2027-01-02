@@ -44,6 +44,7 @@ import com.craftmusic.core.model.MediaKind
 import com.craftmusic.core.model.MediaTrack
 import com.craftmusic.ui.components.CraftTrackListRow
 import com.craftmusic.ui.theme.LocalCraftPalette
+import com.craftmusic.ui.theme.craftChipBorder
 
 @Composable
 fun LocalMediaScreen(
@@ -123,7 +124,7 @@ fun LocalMediaScreen(
                         modifier = Modifier
                             .clip(CircleShape)
                             .background(if (active) palette.accent else palette.bgElevated)
-                            .border(1.dp, if (active) palette.accent else palette.borderSubtle, CircleShape)
+                            .craftChipBorder(CircleShape, selected = active)
                             .clickable { onSelectTab(tab) }
                             .padding(horizontal = 16.dp, vertical = 8.dp),
                     ) {
@@ -168,7 +169,7 @@ fun LocalMediaScreen(
                         modifier = Modifier
                             .clip(CircleShape)
                             .background(if (selected) palette.accentSoft else palette.bgElevated)
-                            .border(1.dp, if (selected) palette.accent else palette.borderSubtle, CircleShape)
+                            .craftChipBorder(CircleShape, selected = selected)
                             .clickable { onSelectSort(order) }
                             .padding(horizontal = 12.dp, vertical = 6.dp),
                     ) {

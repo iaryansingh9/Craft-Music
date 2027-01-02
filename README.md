@@ -1,65 +1,64 @@
-<p align="left"><img src="docs/assets/craft-logo.png" alt="Craft Music N2 Optical Play Shard Logo" width="76" height="76" align="right" /></p>
-
-# Craft Music (`com.craftmusic.app`)
-
-**Craft Music** is an ad-free, zero-login, privacy-first **music & video streaming, local media player, and offline downloader** built with **Kotlin & Compose Multiplatform** across **Android**, **Windows 10/11**, and **Linux** using Clean Architecture (MVVM).
+<div align="center">
+  <img src="docs/assets/craft-logo.png" alt="Craft Music Logo" width="156" height="156" />
+  <h1>Craft Music (<code>com.craftmusic.app</code>)</h1>
+  <p><strong>v1.0.2 &bull; Ad-Free Music &amp; HD Video Streaming &bull; Offline Downloader &bull; Local Media Player</strong></p>
+  <p>Kotlin + Compose Multiplatform for <strong>Android</strong>, <strong>Windows 10/11</strong>, and <strong>Linux</strong> (Clean Architecture MVVM)</p>
+</div>
 
 - **Website (GitHub Pages):** [https://iaryansingh9.github.io/Craft-Music/](https://iaryansingh9.github.io/Craft-Music/)
 - **Interactive UI Preview:** [https://iaryansingh9.github.io/Craft-Music/preview.html](https://iaryansingh9.github.io/Craft-Music/preview.html)
-- **Download Release v1.0.1 (Android APK, Windows MSI/EXE, Linux DEB):** [GitHub Releases](https://github.com/iaryansingh9/Craft-Music/releases/tag/v1.0.1)
+- **Download Latest Release (`v1.0.2` — Single Android APK, Windows MSI/EXE, Linux DEB):** [GitHub Releases](https://github.com/iaryansingh9/Craft-Music/releases/latest)
 
 ---
 
-## Screenshots
+## Screenshots (`v1.0.2`)
 
-### Desktop Home (Aurora Dark • Liquid Blur 65%)
+### Desktop Home (Single-Row 3-Button Bar • Liquid Blur 65%)
 ![Desktop Home](docs/screenshots/desktop-home.png)
 
-### Desktop Now Playing (Ambient Lighting • Synced Lyrics Above Wave)
-![Desktop Now Playing](docs/screenshots/desktop-now-playing.png)
+### Mobile Home (`Desk Dock | Local | Source` Switcher — Pure Native Black)
+![Mobile Home](docs/screenshots/mobile-home.png)
 
-### StandBy Desk Dock Mode (Clock • Lyrics Spotlight • Visualizer)
-![Desktop Desk Dock](docs/screenshots/desktop-desk-dock.png)
+### Ambient Glass Dock (`#000000` OLED • Clock • Synced Lyrics • Visualizer)
+![Ambient Glass Dock](docs/screenshots/desktop-desk-dock.png)
 
-### Pure Native Black (`#000000` AMOLED) Settings & About Page
-| Settings (`Pure Native Black`) | About (`AryanCraft • @iaryansingh9`) |
+### Modern Video Player (Auto-Hiding Controls • Fit/Fill/Zoom • `0.5x–2x` • PiP)
+![Video Fullscreen Player](docs/screenshots/video-fullscreen.png)
+
+### Desktop Now Playing & Mobile Portrait View
+| Desktop Now Playing | Mobile Portrait Now Playing |
+| --- | --- |
+| ![Desktop Now Playing](docs/screenshots/desktop-now-playing.png) | ![Mobile Now Playing](docs/screenshots/mobile-now-playing.png) |
+
+### Pure Native Black Settings, About & Deployment Website
+| Settings (`Source` + Glowing Cards) | About (`v1.0.2 • @iaryansingh9`) |
 | --- | --- |
 | ![Settings Pure Black](docs/screenshots/desktop-settings-black.png) | ![About Craft Music](docs/screenshots/desktop-about.png) |
 
-### Mobile Now Playing (Android Portrait) & Landing Website
-| Mobile Now Playing (Lyrics Swap) | Deployment Website (`docs/index.html`) |
-| --- | --- |
-| ![Mobile Now Playing](docs/screenshots/mobile-now-playing.png) | ![Website Landing](docs/screenshots/website-landing.png) |
+![Website Landing](docs/screenshots/website-landing.png)
 
 ---
 
-## Key Features
+## Key Features (`v1.0.2`)
 
-- **Zero Login, Zero Ads, Zero Tracking:** No paid API keys, no telemetry, no Google account sign-in required.
-- **Audio & Video Streaming (`:data:extractor`):** Isolated `NewPipeExtractor` module resolves YouTube audio (`Opus` / `M4A`) and high-efficiency video (`AV1` / `VP9` / `H.264 MP4`) streams with instant **Audio / Video** switching inside the player.
-- **Complete 6-Theme Engine:**
-  - `Aurora Dark` (default)
-  - `Aurora Light`
-  - `Pure Native Black` (`#000000` AMOLED pitch black across every surface)
-  - `Minimal Gray`
-  - `Soft Forest Green`
-  - `Warm Paper`
-- **Liquid Blur vs. Solid Matte Surfaces:** Live Glass Blur Intensity slider (`0–100%`, default `65%`) + dynamic **thumbnail-matched Ambient Lighting**.
-- **Gesture-Driven Player UX:**
-  - Swipe **Up** on the persistent Mini-Player / Player Bar to maximize.
-  - Swipe **Down** anywhere on Now Playing or Desk Dock to minimize.
-  - Swipe **Left / Right** on album art or Mini-Player to skip tracks.
-  - Portrait **LYRICS** toggle swaps artwork in place cleanly; Landscape displays synced lyrics directly above the progress wave alongside cover art.
-  - **5 Custom Progress Waves:** *Material 3 Wave*, *Dual Silk Helix*, *Apple Glass Pill Glow*, *Elastic Sonic Beam*, and *Aurora Comet Ribbon* (independently configurable for Normal Mode and Desk Dock).
-  - **Selectable Layouts:** *YT Music Clean* (default Normal), *StandBy Classic* (default Desk Dock), plus optional *Edge-Fade Split* and *Nebula Fullscreen Hero*.
-- **StandBy Desk Dock Mode:** Large digital clock, live date, synced lyrics spotlight, 24-bar animated visualizer, and screen-awake (`WAKE_LOCK`) toggle.
-- **Offline Downloader & Offline-Only Mode:**
-  - Audio prioritizes space-saving **Opus** (plus **M4A**); Video prioritizes **AV1 / VP9** HD muxed streams (plus **H.264 MP4** fallback).
-  - Save privately inside **App Internal Storage** or publicly in **`Music/CraftMusic/` & `Movies/CraftMusic/`** (`MediaStore` on Android; home folders on Desktop).
-  - Pause, resume, cancel, single-tap delete, and **Offline Only Mode**.
-- **Local Device Media Player:** Scans local audio (`MP3`, `OPUS`, `FLAC`, `M4A`, `WAV`) and video (`MP4`, `MKV`, `WEBM`) files with instant search and sorting.
-- **YouTube Import Without Login:** Import any public/unlisted YouTube playlist URL or private **Google Takeout `.csv`** exports.
-- **Settings -> About Page:** Dedicated About page showing Developer (`AryanCraft` / `@iaryansingh9`), Author profile, official GitHub Pages Website link (`https://iaryansingh9.github.io/Craft-Music/`), and separate GitHub repository link.
+- **Zero Login, Zero Ads, Zero Tracking:** No paid API keys, no telemetry, and no account sign-in required.
+- **Dual Streaming Engine (`InnerTube` + `Mystify`):**
+  - **InnerTube (default):** Uses `WEB_REMIX`, `ANDROID_VR`, and `ANDROID_MUSIC` endpoints (with optional desktop `yt-dlp`, `NewPipeExtractor`, and lossless/320k fallbacks) for home feed, search, lyrics, and deduplicated **`RDAMVM` Radio Up Next** queues (preventing duplicate uploads from repeating).
+  - **Mystify:** Keyless 320k audio mix engine switchable cleanly from the top **Source** dropdown on Home or **Settings -> Playback / Music Source**.
+  - **Fast Start & Caching:** Proactive next-2-track URL prefetching and **150 MB Media3 `SimpleCache`** on Android (`LeastRecentlyUsedCacheEvictor`).
+- **Compact 3-Button Home Bar:** Single non-wrapping horizontal row featuring **`Desk Dock`**, **`Local`**, and **`Source`** (`InnerTube` / `Mystify`) synced seamlessly with Settings.
+- **Ambient Glass Dock (`#000000` OLED Spatial Mode):** Replaced the older dock style with a pure OLED black ambient layout featuring radial artwork lighting, rounded cover/video preview, live clock, synced lyrics toggle, 24-bar visualizer, and `WAKE_LOCK` keep-awake toggle.
+- **Modern Video Player Overhaul & Android PiP:**
+  - Fit / Fill / Zoom aspect-ratio cycling and Portrait <-> Landscape rotation.
+  - Double-tap left/right for `-10s` / `+10s` seek badges and vertical left/right swipes for Brightness & Volume HUDs.
+  - Auto-hiding frosted controls (3.2s idle timeout), Screen Lock button, `0.5x–2.0x` playback speed menu, quality selector, and smooth **Android Picture-in-Picture (PiP)** on background/minimized video playback.
+- **Complete 6-Theme Engine:** `Aurora Dark`, `Aurora Light`, `Pure Native Black` (`#000000` AMOLED pitch black everywhere), `Minimal Gray`, `Soft Forest Green`, and `Warm Paper`, paired with `0–100%` **Liquid Blur** vs **Solid Matte** surfaces and thumbnail-matched Ambient Lighting.
+- **Gesture-Driven Player & 5 Progress Waves:** Swipe Up to maximize, Swipe Down anywhere to minimize, Swipe Left/Right on artwork or mini-player to skip, toggle inline **LYRICS**, and pick from 5 waves (*Material 3 Wave*, *Dual Silk Helix*, *Apple Glass Pill Glow*, *Elastic Sonic Beam*, *Aurora Comet Ribbon*).
+- **Offline Downloader & Local Media Player:**
+  - Audio prioritizes space-saving **Opus** (plus **M4A**); Video prioritizes **AV1 / VP9** muxed streams (plus **H.264 MP4** fallback) saved either privately or in **`Music/CraftMusic/` & `Movies/CraftMusic/`**.
+  - Scans local audio (`MP3`, `OPUS`, `FLAC`, `M4A`, `WAV`) and video (`MP4`, `MKV`, `WEBM`) files under **Local**.
+- **Playlist Link & Google Takeout CSV Import:** Import public/unlisted playlist URLs or private `.csv` exports locally without signing in.
+- **Settings -> About Page:** Dedicated About page displaying Developer (`AryanCraft` / `@iaryansingh9`), Author profile, official GitHub Pages Website URL (`https://iaryansingh9.github.io/Craft-Music/`), and GitHub repository link.
 
 ---
 
@@ -67,15 +66,15 @@
 
 ```text
 Craft-Music/
-├── core/model/       # Shared domain models, enums, player layouts, settings & stream bundles
+├── core/model/       # Domain models, StreamingSource, PlayerLayout, VideoAspectMode & settings
 ├── core/database/    # SQLDelight local persistence (tracks, playlists, search history, downloads, settings)
-├── data/extractor/   # Isolated StreamExtractorRepository (NewPipeExtractor + OkHttp + Takeout CSV parser)
-├── composeApp/       # Compose Multiplatform UI + Android (Media3 ExoPlayer) & Desktop (vlcj) engines
-├── docs/             # Responsive GitHub Pages landing website (docs/index.html) & interactive UI preview
-└── .github/workflows/# Cross-platform CI build & packaging for Android APK, Linux DEB/tarball, Windows MSI/EXE
+├── data/extractor/   # Isolated StreamExtractorRepository (InnerTubeMusicClient + Mystify + NewPipe + CSV)
+├── composeApp/       # Compose Multiplatform UI + Android (Media3 150MB Cache + PiP) & Desktop (vlcj)
+├── docs/             # Responsive GitHub Pages landing site (docs/index.html) & interactive preview
+└── .github/workflows/# Cross-platform CI build & Release packaging (Android APK, Linux DEB, Windows MSI/EXE)
 ```
 
-Updating `NewPipeExtractor` only requires bumping `newpipe-extractor` in `gradle/libs.versions.toml`; all extraction lives cleanly behind [`StreamExtractorRepository`](data/extractor/src/commonMain/kotlin/com/craftmusic/data/extractor/StreamExtractorRepository.kt).
+All stream extraction logic is isolated behind [`StreamExtractorRepository`](data/extractor/src/commonMain/kotlin/com/craftmusic/data/extractor/StreamExtractorRepository.kt); updating `NewPipeExtractor` only requires bumping `newpipe-extractor` in [`gradle/libs.versions.toml`](gradle/libs.versions.toml).
 
 ---
 
@@ -83,8 +82,8 @@ Updating `NewPipeExtractor` only requires bumping `newpipe-extractor` in `gradle
 
 1. Go to [takeout.google.com](https://takeout.google.com) -> **Deselect all** -> enable **YouTube and YouTube Music**.
 2. Click **All YouTube data included** -> select **playlists** and export.
-3. Unzip the archive and locate files such as `Liked videos.csv` or custom playlist `.csv` files under `YouTube and YouTube Music/playlists/`.
-4. In **Craft Music**, open **Library -> Import YT / CSV -> Pick Liked videos.csv File** (or paste CSV rows).
+3. Unzip the archive and locate files such as `Liked videos.csv` or custom playlist `.csv` files under `playlists/`.
+4. In **Craft Music**, open **Settings -> Import Playlist Link / CSV** (or **Library -> Import**) -> **Pick Liked videos.csv File**.
 5. Craft Music parses every `Video ID` locally without login and hydrates metadata lazily via `:data:extractor`.
 
 ---
@@ -93,35 +92,33 @@ Updating `NewPipeExtractor` only requires bumping `newpipe-extractor` in `gradle
 
 ### Run Unit Tests
 ```bash
-./gradlew :core:model:test :data:extractor:desktopTest :composeApp:desktopTest
+./gradlew :data:extractor:desktopTest :composeApp:desktopTest
 ```
 
-### Build Android APK
+### Build Android Release APK
 ```bash
-./gradlew :composeApp:assembleDebug
-# Release APK (signed for verification)
 ./gradlew :composeApp:assembleRelease
 ```
 
 ### Run & Package Desktop (Linux & Windows)
 ```bash
-# Run Desktop app directly
+# Run Desktop app (or pass --smoke-test in headless mode)
 ./gradlew :composeApp:run
 
 # Package native Linux DEB / AppImage (on Linux)
 ./gradlew :composeApp:packageDeb :composeApp:packageAppImage
 
 # Package Windows MSI / EXE (on Windows)
-./gradlew :composeApp:packageMsi :composeApp:packageExe
+./gradlew.bat :composeApp:packageMsi :composeApp:packageExe
 ```
 
 ---
 
 ## Android Permissions
 
-Configured in `composeApp/src/androidMain/AndroidManifest.xml`:
+Configured in [`composeApp/src/androidMain/AndroidManifest.xml`](composeApp/src/androidMain/AndroidManifest.xml):
 - `INTERNET` — Ad-free stream resolution and artwork loading
-- `FOREGROUND_SERVICE` & `FOREGROUND_SERVICE_MEDIA_PLAYBACK` — Lock-screen & background audio via Media3 `MediaSessionService`
+- `FOREGROUND_SERVICE` & `FOREGROUND_SERVICE_MEDIA_PLAYBACK` — Lock-screen & background audio via Media3 `MediaSessionService` (`android:supportsPictureInPicture="true"` enabled on `MainActivity`)
 - `POST_NOTIFICATIONS` — Media notification controls and download progress
-- `WAKE_LOCK` — Keep screen awake during StandBy Desk Dock Mode
+- `WAKE_LOCK` — Keep screen awake during Ambient Glass Dock Mode
 - `READ_MEDIA_AUDIO`, `READ_MEDIA_VIDEO`, `READ_EXTERNAL_STORAGE` (`maxSdkVersion=32`) — Local media scanner

@@ -55,6 +55,7 @@ import com.craftmusic.core.model.MediaTrack
 import com.craftmusic.ui.components.CraftTrackListRow
 import com.craftmusic.ui.theme.CraftSurfaceCard
 import com.craftmusic.ui.theme.LocalCraftPalette
+import com.craftmusic.ui.theme.craftChipBorder
 
 @Composable
 fun LibraryScreen(
@@ -75,13 +76,18 @@ fun LibraryScreen(
     val palette = LocalCraftPalette.current
     val tracksById = remember(allTracks) { allTracks.associateBy { it.id } }
     val activePlaylist = playlists.firstOrNull { it.id == selectedPlaylistId } ?: playlists.firstOrNull()
-    val playlistTracks = remember(activePlaylist, tracksById, allTracks) {
-        if (activePlaylist?.isPinnedLiked == true) {
+    val playlistTracks = remember(activePlaylist, tracksById, allTracks, isOfflineOnly) {
+        val raw = if (activePlaylist?.isPinnedLiked == true) {
             val likedViaFlag = allTracks.filter { it.isLiked }
             val byIds = activePlaylist.trackIds.mapNotNull { tracksById[it] }
             (likedViaFlag + byIds).distinctBy { it.id }
         } else {
             activePlaylist?.trackIds?.mapNotNull { tracksById[it] }.orEmpty()
+        }
+        if (isOfflineOnly) {
+            raw.filter { it.isPlayableOffline || it.isLocal }
+        } else {
+            raw.filter { !it.isLocal || it.isLiked }
         }
     }
 
@@ -101,7 +107,7 @@ fun LibraryScreen(
             ) {
                 SectionHeading(
                     title = "Library & Playlists",
-                    subtitle = "100% local playlists • Zero Google login needed",
+                    subtitle = "100% local playlists • Zero login needed",
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = onOpenImportModal, shape = CircleShape) {
@@ -139,11 +145,7 @@ fun LibraryScreen(
                         modifier = Modifier
                             .width(196.dp)
                             .clip(RoundedCornerShape(18.dp))
-                            .border(
-                                width = if (selected) 1.5.dp else 1.dp,
-                                color = if (selected) palette.accent else palette.borderSubtle,
-                                shape = RoundedCornerShape(18.dp),
-                            )
+                            .craftChipBorder(RoundedCornerShape(18.dp), selected = selected)
                             .clickable { onSelectPlaylist(pl.id) },
                         shape = RoundedCornerShape(18.dp),
                     ) {
@@ -244,7 +246,7 @@ fun LibraryScreen(
             if (playlistTracks.isEmpty()) {
                 item {
                     Text(
-                        text = "This playlist is empty. Import a YouTube Playlist URL or Takeout CSV, or add tracks from Home/Search.",
+                        text = "This playlist is empty. Import a Playlist URL or Takeout CSV, or add tracks from Home/Search.",
                         color = palette.textMuted,
                         fontSize = 13.sp,
                     )

@@ -72,8 +72,8 @@ android {
         applicationId = "com.craftmusic.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.0.1"
+        versionCode = 3
+        versionName = "1.0.2"
     }
 
     buildFeatures {
@@ -118,7 +118,7 @@ compose.desktop {
                 TargetFormat.Exe,
             )
             packageName = "craft-music"
-            packageVersion = "1.0.1"
+            packageVersion = "1.0.2"
             description = "Craft Music — Ad-free offline & streaming music and video player"
             vendor = "Craft Music"
 

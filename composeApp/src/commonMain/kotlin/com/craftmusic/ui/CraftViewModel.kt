@@ -14,6 +14,10 @@ import com.craftmusic.core.model.MediaTrack
 import com.craftmusic.core.model.PlaybackMode
 import com.craftmusic.core.model.SearchFilterTab
 import com.craftmusic.core.model.StorageDestination
+import com.craftmusic.core.model.StreamCandidate
+import com.craftmusic.core.model.StreamingSource
+import com.craftmusic.core.model.TrackStreamsBundle
+import com.craftmusic.core.model.VideoAspectMode
 import com.craftmusic.data.extractor.StreamExtractorRepository
 import com.craftmusic.platform.CraftPlatformBundle
 import kotlinx.coroutines.CompletableDeferred
@@ -48,11 +52,18 @@ data class CraftUiState(
     val selectedPlaylistId: String? = null,
     val queue: List<MediaTrack> = emptyList(),
     val currentTrack: MediaTrack? = null,
+    val activeStreamBundle: TrackStreamsBundle? = null,
+    val selectedQualityLabel: String = "Auto",
+    val isMiniPlayerVisible: Boolean = true,
+    val isVideoFullscreen: Boolean = false,
+    val isDockFullVideo: Boolean = false,
     val isPlaying: Boolean = false,
     val isBuffering: Boolean = false,
     val positionSeconds: Int = 0,
     val durationSeconds: Int = 180,
     val playbackMode: PlaybackMode = PlaybackMode.AUDIO,
+    val playbackSpeed: Float = 1.0f,
+    val videoAspectMode: VideoAspectMode = VideoAspectMode.FIT,
     val isShuffle: Boolean = false,
     val isLyricsVisible: Boolean = false,
     val isWakeLockActive: Boolean = true,
@@ -76,8 +87,11 @@ class CraftViewModel(
     private val initialLoaded = CompletableDeferred<Unit>()
     private val activeDownloadJobs = mutableMapOf<String, Job>()
     private var playResolutionJob: Job? = null
+    private var prefetchJob: Job? = null
+    private var radioJob: Job? = null
 
     init {
+        scope.launch(Dispatchers.IO) { extractor.prewarm() }
         observeDatabase()
         observeMediaEngine()
         scanLocalMedia()
@@ -147,6 +161,9 @@ class CraftViewModel(
                         positionSeconds = engineState.positionSeconds,
                         durationSeconds = if (engineState.durationSeconds > 0) engineState.durationSeconds else st.durationSeconds,
                         playbackMode = engineState.playbackMode,
+                        playbackSpeed = engineState.playbackSpeed,
+                        videoAspectMode = engineState.aspectMode,
+                        statusMessage = engineState.errorMessage ?: st.statusMessage,
                     )
                 }
                 _uiState.value.currentTrack?.let { tr ->
@@ -189,6 +206,9 @@ class CraftViewModel(
     }
 
     fun navigate(screen: AppScreen) {
+        if (screen != AppScreen.NOW_PLAYING && _uiState.value.isVideoFullscreen) {
+            setVideoFullscreen(false)
+        }
         _uiState.update { st ->
             val prev = if (st.currentScreen != AppScreen.NOW_PLAYING && st.currentScreen != AppScreen.DESK_DOCK) {
                 st.currentScreen
@@ -199,18 +219,67 @@ class CraftViewModel(
             st.copy(
                 currentScreen = screen,
                 previousNonOverlayScreen = prev,
+                isDockFullVideo = if (screen == AppScreen.DESK_DOCK) st.isDockFullVideo else false,
             )
         }
     }
 
     fun minimizeOverlayPlayer() {
+        if (_uiState.value.isVideoFullscreen) {
+            setVideoFullscreen(false)
+        }
         _uiState.update { st ->
             platform.systemHooks.setKeepScreenAwake(false)
-            st.copy(currentScreen = st.previousNonOverlayScreen)
+            st.copy(
+                currentScreen = st.previousNonOverlayScreen,
+                isDockFullVideo = false,
+            )
+        }
+    }
+
+    fun dismissAndStopMiniPlayer() {
+        setVideoFullscreen(false)
+        platform.mediaController.stop()
+        platform.systemHooks.setKeepScreenAwake(false)
+        _uiState.update {
+            it.copy(
+                isPlaying = false,
+                isBuffering = false,
+                positionSeconds = 0,
+                isMiniPlayerVisible = false,
+                isDockFullVideo = false,
+            )
+        }
+    }
+
+    fun setVideoFullscreen(enabled: Boolean) {
+        platform.systemHooks.setVideoFullscreen(enabled)
+        _uiState.update { it.copy(isVideoFullscreen = enabled) }
+    }
+
+    fun toggleDockFullVideo() {
+        val next = !_uiState.value.isDockFullVideo
+        setDockFullVideo(next)
+    }
+
+    fun setDockFullVideo(enabled: Boolean) {
+        val needsModeSwitch = enabled && _uiState.value.playbackMode != PlaybackMode.VIDEO
+        _uiState.update { st ->
+            if (enabled && st.playbackMode != PlaybackMode.VIDEO) {
+                st.copy(isDockFullVideo = true, playbackMode = PlaybackMode.VIDEO)
+            } else {
+                st.copy(isDockFullVideo = enabled)
+            }
+        }
+        if (needsModeSwitch) {
+            val cur = _uiState.value.currentTrack ?: return
+            val pos = platform.mediaController.currentPositionMs()
+            playTrack(cur, _uiState.value.queue, PlaybackMode.VIDEO, preservePositionMs = pos)
         }
     }
 
     fun updateSettings(updated: CraftSettings) {
+        _uiState.update { it.copy(settings = updated) }
         scope.launch {
             repository.saveSettings(updated)
         }
@@ -224,15 +293,66 @@ class CraftViewModel(
     }
 
     fun toggleOfflineOnly(enabled: Boolean) {
-        updateSettings(_uiState.value.settings.copy(offlineOnlyMode = enabled))
+        val updated = _uiState.value.settings.copy(offlineOnlyMode = enabled)
         _uiState.update {
             it.copy(
-                statusMessage = if (enabled) "Offline Only mode enabled — playing saved & local files only" else "Online streaming re-enabled",
+                settings = updated,
+                statusMessage = if (enabled) {
+                    "Offline Mode active — showing downloaded & local files"
+                } else {
+                    "Online Mode — showing live streams"
+                },
             )
+        }
+        scope.launch {
+            repository.saveSettings(updated)
         }
     }
 
-    fun playTrack(track: MediaTrack, newQueue: List<MediaTrack>? = null, requestedMode: PlaybackMode? = null) {
+    fun selectStreamingSource(source: StreamingSource) {
+        val current = _uiState.value.settings
+        if (current.streamingSource == source) return
+        val updated = current.copy(streamingSource = source)
+        _uiState.update {
+            it.copy(
+                settings = updated,
+                statusMessage = "Source switched to ${source.displayName}",
+            )
+        }
+        scope.launch {
+            repository.saveSettings(updated)
+        }
+        if (!updated.offlineOnlyMode) {
+            refreshHomeFeed()
+            val q = _uiState.value.searchQuery
+            if (q.isNotBlank()) submitSearch(q)
+        }
+    }
+
+    fun setPlaybackSpeed(speed: Float) {
+        val clamped = speed.coerceIn(0.5f, 2.0f)
+        platform.mediaController.setPlaybackSpeed(clamped)
+        _uiState.update { it.copy(playbackSpeed = clamped) }
+    }
+
+    fun cycleVideoAspectMode() {
+        val all = VideoAspectMode.entries
+        val current = _uiState.value.videoAspectMode
+        val next = all[(all.indexOf(current) + 1) % all.size]
+        platform.mediaController.setVideoAspectMode(next)
+        _uiState.update { it.copy(videoAspectMode = next) }
+    }
+
+    fun enterPictureInPicture() {
+        platform.systemHooks.enterPictureInPicture()
+    }
+
+    fun playTrack(
+        track: MediaTrack,
+        newQueue: List<MediaTrack>? = null,
+        requestedMode: PlaybackMode? = null,
+        preservePositionMs: Long = 0L,
+    ) {
         val st = _uiState.value
         if (st.settings.offlineOnlyMode && !track.isPlayableOffline) {
             _uiState.update {
@@ -242,15 +362,25 @@ class CraftViewModel(
         }
 
         val targetMode = requestedMode ?: if (track.kind == MediaKind.VIDEO) PlaybackMode.VIDEO else PlaybackMode.AUDIO
-        val updatedQueue = if (!newQueue.isNullOrEmpty()) newQueue else st.queue
+        val cameFromSearch = newQueue != null && newQueue === st.searchResults
+        val baseQueue = if (!newQueue.isNullOrEmpty()) newQueue else st.queue
+        val cleanedQueue = deduplicateQueueKeepingSeed(track, baseQueue)
+        val shouldReplaceWithRadio = !track.isPlayableOffline &&
+            !track.isLocal &&
+            (cameFromSearch || newQueue == null || cleanedQueue.size <= 3)
+
+        val preserveSec = (preservePositionMs / 1000L).toInt().coerceAtLeast(0)
+        val activeSource = st.settings.streamingSource
 
         _uiState.update {
             it.copy(
                 currentTrack = track,
-                queue = updatedQueue,
+                queue = cleanedQueue,
                 playbackMode = targetMode,
+                isMiniPlayerVisible = true,
                 durationSeconds = track.durationSeconds.coerceAtLeast(18),
-                positionSeconds = 0,
+                positionSeconds = if (preservePositionMs > 0L) preserveSec else 0,
+                selectedQualityLabel = if (targetMode == PlaybackMode.VIDEO) "Auto HD" else track.codecLabel.ifBlank { "OPUS" },
                 statusMessage = null,
             )
         }
@@ -262,13 +392,30 @@ class CraftViewModel(
                     ?: track.localFilePath
                     ?: platform.downloadManager.ensureSeededOfflineDemoFile(track)
                 if (!filePath.isNullOrBlank()) {
-                    platform.mediaController.playLocalOrOffline(track, filePath, targetMode)
+                    _uiState.update {
+                        it.copy(
+                            selectedQualityLabel = if (track.isLocal) "Local" else "Offline",
+                        )
+                    }
+                    platform.mediaController.playLocalOrOffline(track, filePath, targetMode, preservePositionMs)
                     return@launch
                 }
             }
 
+            // Fast zero-network-delay path when switching modes/qualities on the already-resolved track
+            val existingBundle = _uiState.value.activeStreamBundle?.takeIf {
+                it.track.id == track.id || track.sourceUrl.contains(it.track.id)
+            }
+            if (existingBundle != null) {
+                dispatchBundleStream(existingBundle, track, targetMode, preservePositionMs)
+                if (!track.isLocal) {
+                    loadRadioQueueForTrack(track, activeSource, replaceQueueWithRadio = shouldReplaceWithRadio)
+                }
+                return@launch
+            }
+
             _uiState.update { it.copy(isBuffering = true) }
-            val result = extractor.resolveStreams(track.sourceUrl.ifBlank { track.id })
+            val result = extractor.resolveTrackStreams(track, activeSource)
             result.fold(
                 onSuccess = { bundle ->
                     val hydrated = bundle.track.copy(
@@ -276,29 +423,163 @@ class CraftViewModel(
                         isOfflineAvailable = track.isOfflineAvailable,
                         offlineFilePath = track.offlineFilePath,
                     )
+                    dispatchBundleStream(bundle, hydrated, targetMode, preservePositionMs)
                     repository.upsertTrack(hydrated)
-                    val streamUrl = if (targetMode == PlaybackMode.VIDEO) {
-                        bundle.bestVideoUrl ?: bundle.bestAudioUrl
-                    } else {
-                        bundle.bestAudioUrl ?: bundle.bestVideoUrl
+                    if (bundle.relatedTracks.isNotEmpty()) {
+                        repository.upsertTracks(bundle.relatedTracks.take(6))
                     }
-                    val paired = if (targetMode == PlaybackMode.VIDEO) bundle.pairedAudioForVideoUrl else null
-                    if (!streamUrl.isNullOrBlank()) {
-                        _uiState.update { it.copy(currentTrack = hydrated, isBuffering = false) }
-                        platform.mediaController.playStream(hydrated, streamUrl, paired, targetMode)
-                    } else {
-                        _uiState.update { it.copy(isBuffering = false, statusMessage = "No playable stream URL extracted") }
-                    }
+                    loadRadioQueueForTrack(hydrated, activeSource, replaceQueueWithRadio = shouldReplaceWithRadio)
+                    prefetchNextInQueue(hydrated, activeSource)
                 },
                 onFailure = { err ->
                     _uiState.update {
                         it.copy(
                             isBuffering = false,
-                            statusMessage = "Stream error (${err.message ?: "network restricted"}) — play a saved offline/local track",
+                            statusMessage = "Stream error (${err.message ?: "unavailable"}) — try another track or offline file",
                         )
                     }
                 },
             )
+        }
+    }
+
+    private fun loadRadioQueueForTrack(
+        seed: MediaTrack,
+        source: StreamingSource,
+        replaceQueueWithRadio: Boolean,
+    ) {
+        if (seed.isLocal || _uiState.value.settings.offlineOnlyMode) return
+        radioJob?.cancel()
+        radioJob = scope.launch {
+            val radioResult = runCatching { extractor.getRadioQueue(seed, source) }.getOrNull()
+            val radioTracks = radioResult?.getOrNull().orEmpty()
+            if (radioTracks.isEmpty()) return@launch
+
+            _uiState.update { st ->
+                val cur = st.currentTrack
+                if (cur?.id != seed.id) {
+                    st
+                } else {
+                    val updatedQueue = if (replaceQueueWithRadio) {
+                        deduplicateQueueKeepingSeed(seed, listOf(seed) + radioTracks)
+                    } else {
+                        deduplicateQueueKeepingSeed(seed, st.queue + radioTracks)
+                    }
+                    val updatedBundle = st.activeStreamBundle?.let { b ->
+                        if (b.track.id == seed.id && b.relatedTracks.isEmpty()) {
+                            b.copy(relatedTracks = radioTracks)
+                        } else {
+                            b
+                        }
+                    }
+                    st.copy(
+                        queue = updatedQueue,
+                        activeStreamBundle = updatedBundle ?: st.activeStreamBundle,
+                    )
+                }
+            }
+            prefetchNextInQueue(seed, source)
+        }
+    }
+
+    private fun prefetchNextInQueue(
+        currentTrack: MediaTrack,
+        source: StreamingSource = _uiState.value.settings.streamingSource,
+    ) {
+        val q = _uiState.value.queue
+        if (q.size <= 1) return
+        val idx = q.indexOfFirst { it.id == currentTrack.id }.coerceAtLeast(0)
+        val targets = listOf(1, 2)
+            .mapNotNull { offset -> q.getOrNull((idx + offset).mod(q.size)) }
+            .distinctBy { it.id }
+            .filter { !it.isPlayableOffline && it.id != currentTrack.id }
+        if (targets.isEmpty()) return
+
+        prefetchJob?.cancel()
+        prefetchJob = scope.launch(Dispatchers.IO) {
+            for (nextCandidate in targets) {
+                runCatching { extractor.resolveTrackStreams(nextCandidate, source) }
+            }
+        }
+    }
+
+    private fun deduplicateQueueKeepingSeed(
+        seed: MediaTrack,
+        rawQueue: List<MediaTrack>,
+    ): List<MediaTrack> {
+        val seedCore = normalizeCoreTitle(seed.title)
+        val seenIds = HashSet<String>()
+        val seenTitles = HashSet<String>()
+        val out = ArrayList<MediaTrack>(rawQueue.size + 1)
+
+        // Ensure seed stays intact once
+        var seedAdded = false
+        for (item in rawQueue) {
+            if (item.id == seed.id) {
+                if (seenIds.add(item.id)) {
+                    if (seedCore.isNotBlank()) seenTitles.add(seedCore)
+                    out.add(item)
+                    seedAdded = true
+                }
+                continue
+            }
+            val itemCore = normalizeCoreTitle(item.title)
+            if (seedCore.isNotBlank() && itemCore == seedCore) continue
+            if (!seenIds.add(item.id)) continue
+            if (itemCore.isNotBlank() && !seenTitles.add(itemCore)) continue
+            out.add(item)
+        }
+        if (!seedAdded) {
+            out.add(0, seed)
+        }
+        return out
+    }
+
+    private fun normalizeCoreTitle(title: String): String = title
+        .lowercase()
+        .replace(Regex("\\([^)]*\\)|\\[[^]]*]"), " ")
+        .replace(Regex("\\b(official|video|audio|lyrics|lyrical|full song|hd|4k|remix)\\b"), " ")
+        .replace(Regex("[^a-z0-9 ]"), " ")
+        .replace(Regex("\\s+"), " ")
+        .trim()
+
+    private fun dispatchBundleStream(
+        bundle: TrackStreamsBundle,
+        track: MediaTrack,
+        targetMode: PlaybackMode,
+        startPositionMs: Long,
+    ) {
+        val streamUrl = if (targetMode == PlaybackMode.VIDEO) {
+            bundle.bestVideoUrl ?: bundle.bestAudioUrl
+        } else {
+            bundle.bestAudioUrl ?: bundle.bestVideoUrl
+        }
+        val paired = if (targetMode == PlaybackMode.VIDEO) bundle.pairedAudioForVideoUrl else null
+        val fallbackUrl = if (targetMode == PlaybackMode.VIDEO) bundle.fallbackVideoUrl else bundle.fallbackAudioUrl
+        val qLabel = if (targetMode == PlaybackMode.VIDEO) {
+            bundle.videoOptions.firstOrNull { it.url == streamUrl }?.formatLabel ?: "Auto HD"
+        } else {
+            bundle.audioOptions.firstOrNull { it.url == streamUrl }?.formatLabel ?: "OPUS"
+        }
+        if (!streamUrl.isNullOrBlank()) {
+            _uiState.update {
+                it.copy(
+                    currentTrack = track,
+                    activeStreamBundle = bundle,
+                    selectedQualityLabel = qLabel,
+                    isBuffering = false,
+                )
+            }
+            platform.mediaController.playStream(
+                track = track,
+                streamUrl = streamUrl,
+                pairedAudioUrl = paired,
+                mode = targetMode,
+                startPositionMs = startPositionMs,
+                fallbackStreamUrl = fallbackUrl,
+            )
+        } else {
+            _uiState.update { it.copy(isBuffering = false, statusMessage = "No playable stream URL extracted") }
         }
     }
 
@@ -323,26 +604,95 @@ class CraftViewModel(
         platform.mediaController.seekTo(sec)
     }
 
+    fun seekByDeltaSeconds(delta: Int) {
+        val st = _uiState.value
+        val dur = st.durationSeconds.coerceAtLeast(1)
+        val nextSec = (st.positionSeconds + delta).coerceIn(0, dur)
+        platform.mediaController.seekTo(nextSec)
+    }
+
     fun switchPlaybackMode(mode: PlaybackMode) {
         val current = _uiState.value.currentTrack ?: return
         if (mode == _uiState.value.playbackMode) return
+        if (mode == PlaybackMode.AUDIO) {
+            if (_uiState.value.isVideoFullscreen) setVideoFullscreen(false)
+            if (_uiState.value.isDockFullVideo) _uiState.update { it.copy(isDockFullVideo = false) }
+        }
+        val currentPosMs = platform.mediaController.currentPositionMs()
+            .coerceAtLeast(_uiState.value.positionSeconds * 1000L)
+
         if (current.isLocal || current.isOfflineAvailable) {
             _uiState.update { it.copy(playbackMode = mode) }
             platform.mediaController.switchPlaybackMode(mode)
         } else {
-            playTrack(current, _uiState.value.queue, mode)
+            playTrack(current, _uiState.value.queue, mode, preservePositionMs = currentPosMs)
         }
+    }
+
+    fun selectStreamQuality(candidate: StreamCandidate) {
+        val st = _uiState.value
+        val track = st.currentTrack ?: return
+        val bundle = st.activeStreamBundle
+        val currentPosMs = platform.mediaController.currentPositionMs()
+            .coerceAtLeast(st.positionSeconds * 1000L)
+        val mode = if (candidate.isVideo) PlaybackMode.VIDEO else PlaybackMode.AUDIO
+        val pairedAudio = if (candidate.isVideo && candidate.isAdaptiveOnly) bundle?.bestAudioUrl else null
+        val fallbackUrl = if (candidate.isVideo) bundle?.fallbackVideoUrl else bundle?.fallbackAudioUrl
+
+        _uiState.update {
+            it.copy(
+                playbackMode = mode,
+                selectedQualityLabel = candidate.formatLabel,
+                statusMessage = null,
+            )
+        }
+        platform.mediaController.playStream(
+            track = track,
+            streamUrl = candidate.url,
+            pairedAudioUrl = pairedAudio,
+            mode = mode,
+            startPositionMs = currentPosMs,
+            fallbackStreamUrl = fallbackUrl,
+        )
     }
 
     fun skipNext() {
         val st = _uiState.value
         val eligible = if (st.settings.offlineOnlyMode) st.queue.filter { it.isPlayableOffline } else st.queue
         if (eligible.isEmpty()) return
-        val nextTrack = if (st.isShuffle && eligible.size > 1) {
-            eligible.filter { it.id != st.currentTrack?.id }.random()
+
+        val curCore = normalizeCoreTitle(st.currentTrack?.title.orEmpty())
+        val distinctCandidates = eligible.filter { tr ->
+            tr.id != st.currentTrack?.id && (curCore.isBlank() || normalizeCoreTitle(tr.title) != curCore)
+        }
+
+        if (distinctCandidates.isEmpty() && !st.settings.offlineOnlyMode && st.currentTrack != null) {
+            val seed = st.currentTrack
+            scope.launch {
+                val radio = runCatching { extractor.getRadioQueue(seed, st.settings.streamingSource) }
+                    .getOrNull()?.getOrNull().orEmpty()
+                val nextRadio = radio.firstOrNull { tr ->
+                    tr.id != seed.id && normalizeCoreTitle(tr.title) != curCore
+                }
+                if (nextRadio != null) {
+                    playTrack(nextRadio, listOf(seed) + radio)
+                }
+            }
+            return
+        }
+
+        val nextTrack = if (st.isShuffle && distinctCandidates.isNotEmpty()) {
+            distinctCandidates.random()
         } else {
             val idx = eligible.indexOfFirst { it.id == st.currentTrack?.id }
-            eligible[(idx + 1).mod(eligible.size)]
+            val orderedForward = if (idx >= 0) {
+                eligible.drop(idx + 1) + eligible.take(idx)
+            } else {
+                eligible
+            }
+            orderedForward.firstOrNull { tr ->
+                tr.id != st.currentTrack?.id && (curCore.isBlank() || normalizeCoreTitle(tr.title) != curCore)
+            } ?: orderedForward.firstOrNull() ?: eligible.first()
         }
         playTrack(nextTrack, st.queue)
     }
@@ -387,30 +737,45 @@ class CraftViewModel(
         scope.launch {
             repository.recordSearch(cleaned)
             _uiState.update { it.copy(isSearching = true, searchQuery = cleaned) }
-            val result = extractor.search(cleaned, filter)
+            if (_uiState.value.settings.offlineOnlyMode) {
+                val offlineMatches = _uiState.value.tracks.filter { tr ->
+                    (tr.isPlayableOffline || tr.isLocal) && (
+                        tr.title.contains(cleaned, ignoreCase = true) ||
+                            tr.artist.contains(cleaned, ignoreCase = true) ||
+                            tr.mood.contains(cleaned, ignoreCase = true)
+                        )
+                }
+                _uiState.update { it.copy(searchResults = offlineMatches, isSearching = false) }
+                return@launch
+            }
+            val result = extractor.search(cleaned, filter, _uiState.value.settings.streamingSource)
             result.fold(
                 onSuccess = { remoteTracks ->
                     if (remoteTracks.isNotEmpty()) {
                         repository.upsertTracks(remoteTracks)
                     }
-                    val fallbackLocal = _uiState.value.tracks.filter {
-                        it.title.contains(cleaned, ignoreCase = true) ||
-                            it.artist.contains(cleaned, ignoreCase = true)
+                    val fallbackOnline = _uiState.value.tracks.filter {
+                        !it.isLocal && (
+                            it.title.contains(cleaned, ignoreCase = true) ||
+                                it.artist.contains(cleaned, ignoreCase = true)
+                            )
                     }
-                    val combined = remoteTracks.ifEmpty { fallbackLocal }
+                    val combined = remoteTracks.ifEmpty { fallbackOnline }
                     _uiState.update { it.copy(searchResults = combined, isSearching = false) }
                 },
                 onFailure = {
-                    val offlineMatches = _uiState.value.tracks.filter {
-                        it.title.contains(cleaned, ignoreCase = true) ||
-                            it.artist.contains(cleaned, ignoreCase = true) ||
-                            it.mood.contains(cleaned, ignoreCase = true)
+                    val onlineMatches = _uiState.value.tracks.filter {
+                        !it.isLocal && (
+                            it.title.contains(cleaned, ignoreCase = true) ||
+                                it.artist.contains(cleaned, ignoreCase = true) ||
+                                it.mood.contains(cleaned, ignoreCase = true)
+                            )
                     }
                     _uiState.update {
                         it.copy(
-                            searchResults = offlineMatches,
+                            searchResults = onlineMatches,
                             isSearching = false,
-                            statusMessage = "Showing local & cached matches for \"$cleaned\"",
+                            statusMessage = "Showing cached streams for \"$cleaned\"",
                         )
                     }
                 },
@@ -423,16 +788,24 @@ class CraftViewModel(
     }
 
     fun refreshHomeFeed() {
+        if (_uiState.value.settings.offlineOnlyMode) {
+            scanLocalMedia()
+            _uiState.update { it.copy(statusMessage = "Scanned offline downloads & device media") }
+            return
+        }
+        val activeSource = _uiState.value.settings.streamingSource
         scope.launch {
-            extractor.getHomeFeed().fold(
+            extractor.getHomeFeed(activeSource).fold(
                 onSuccess = { fetched ->
                     if (fetched.isNotEmpty()) {
                         repository.upsertTracks(fetched)
-                        _uiState.update { it.copy(statusMessage = "Refreshed ${fetched.size} trending tracks") }
+                        _uiState.update {
+                            it.copy(statusMessage = "Refreshed ${fetched.size} trending tracks (${activeSource.displayName})")
+                        }
                     }
                 },
                 onFailure = {
-                    _uiState.update { it.copy(statusMessage = "Using cached & local library feed") }
+                    _uiState.update { it.copy(statusMessage = "Using cached online catalog feed") }
                 },
             )
         }
@@ -628,13 +1001,13 @@ class CraftViewModel(
     fun importPlaylistFromUrl(url: String) {
         openImportModal(false)
         scope.launch {
-            _uiState.update { it.copy(statusMessage = "Extracting YouTube playlist...") }
+            _uiState.update { it.copy(statusMessage = "Extracting playlist...") }
             extractor.extractPlaylist(url).fold(
                 onSuccess = { pl ->
                     repository.upsertTracks(pl.tracks)
                     val id = repository.createPlaylist(
                         name = pl.title,
-                        sourceLabel = "YT Import • ${pl.curator}",
+                        sourceLabel = "Imported • ${pl.curator}",
                         initialTrackIds = pl.tracks.map { it.id },
                     )
                     _uiState.update {
@@ -666,7 +1039,7 @@ class CraftViewModel(
         scope.launch {
             val ids = extractor.parseGoogleTakeoutCsv(csvText)
             if (ids.isEmpty()) {
-                _uiState.update { it.copy(statusMessage = "No valid YouTube Video IDs found in CSV") }
+                _uiState.update { it.copy(statusMessage = "No valid Video IDs found in CSV") }
                 return@launch
             }
             repository.importTakeoutVideoIds(

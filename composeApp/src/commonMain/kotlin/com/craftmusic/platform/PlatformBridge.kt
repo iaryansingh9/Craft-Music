@@ -12,6 +12,7 @@ import com.craftmusic.core.model.PreferredAudioCodec
 import com.craftmusic.core.model.PreferredVideoCodec
 import com.craftmusic.core.model.StorageDestination
 import com.craftmusic.core.model.TrackStreamsBundle
+import com.craftmusic.core.model.VideoAspectMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -19,11 +20,14 @@ data class PlaybackEngineState(
     val isPlaying: Boolean = false,
     val isBuffering: Boolean = false,
     val positionSeconds: Int = 0,
+    val positionMs: Long = 0L,
     val durationSeconds: Int = 0,
     val playbackMode: PlaybackMode = PlaybackMode.AUDIO,
     val activeSourceDescription: String = "",
     val errorMessage: String? = null,
     val hasActiveVideoSurface: Boolean = false,
+    val playbackSpeed: Float = 1.0f,
+    val aspectMode: VideoAspectMode = VideoAspectMode.FIT,
 )
 
 interface PlatformMediaController {
@@ -34,18 +38,24 @@ interface PlatformMediaController {
         streamUrl: String,
         pairedAudioUrl: String? = null,
         mode: PlaybackMode,
+        startPositionMs: Long = 0L,
+        fallbackStreamUrl: String? = null,
     )
 
     fun playLocalOrOffline(
         track: MediaTrack,
         filePath: String,
         mode: PlaybackMode,
+        startPositionMs: Long = 0L,
     )
 
+    fun currentPositionMs(): Long
     fun pause()
     fun resume()
     fun seekTo(seconds: Int)
     fun switchPlaybackMode(mode: PlaybackMode)
+    fun setPlaybackSpeed(speed: Float) {}
+    fun setVideoAspectMode(mode: VideoAspectMode) {}
     fun stop()
     fun release()
 }
@@ -80,8 +90,13 @@ interface OfflineDownloadManager {
 interface PlatformSystemHooks {
     val platformName: String
     val supportsKeepScreenOn: Boolean
+    val supportsPictureInPicture: Boolean get() = false
 
     fun setKeepScreenAwake(enabled: Boolean)
+    fun setVideoFullscreen(enabled: Boolean) {}
+    fun enterPictureInPicture() {}
+    fun adjustScreenBrightness(delta: Float): Float = 0.7f
+    fun adjustMediaVolume(delta: Float): Float = 0.75f
     fun updateSystemMediaSession(
         track: MediaTrack,
         isPlaying: Boolean,

@@ -18,14 +18,14 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      - name: Build Android APKs
+      - name: Build Android Release APK
         run: |
           chmod +x gradlew
-          ./gradlew :composeApp:desktopTest :composeApp:assembleDebug :composeApp:assembleRelease
+          ./gradlew :data:extractor:desktopTest :composeApp:desktopTest :composeApp:assembleRelease
       - uses: actions/upload-artifact@v4
         with:
           name: craft-music-android-apk
-          path: composeApp/build/outputs/apk/**/*.apk
+          path: composeApp/build/outputs/apk/release/*.apk
 
   build-linux:
     runs-on: ubuntu-latest
@@ -73,11 +73,15 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: release-assets
-      - name: Create or update GitHub Release with all binaries
+      - name: Create or update GitHub Release with single APK and desktop binaries
         run: |
           TAG="${GITHUB_REF_NAME}"
           mkdir -p flat-assets
-          find release-assets -type f \( -name "*.apk" -o -name "*.deb" -o -name "*.msi" -o -name "*.exe" \) -exec cp {} flat-assets/ \;
+          APK_FILE=$(find release-assets -type f -name "*.apk" ! -name "*debug*" | head -n 1)
+          if [ -n "$APK_FILE" ]; then
+            cp "$APK_FILE" "flat-assets/Craft-Music-${TAG}.apk"
+          fi
+          find release-assets -type f \( -name "*.deb" -o -name "*.msi" -o -name "*.exe" \) -exec cp {} flat-assets/ \;
           ls -lh flat-assets/
           if ! gh release view "$TAG" -R "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
             gh release create "$TAG" -R "${GITHUB_REPOSITORY}" --title "Craft Music $TAG" --notes "Automated multi-platform build for Craft Music $TAG (Android APK, Linux DEB, Windows MSI/EXE)."

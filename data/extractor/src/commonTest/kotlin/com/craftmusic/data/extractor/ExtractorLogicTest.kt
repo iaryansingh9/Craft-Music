@@ -30,4 +30,32 @@ class ExtractorLogicTest {
         assertEquals("M7lc1UVf-VE", NewPipeYouTubeExtractor.extractVideoId("https://youtu.be/M7lc1UVf-VE"))
         assertTrue(NewPipeYouTubeExtractor.normalizeVideoUrl("M7lc1UVf-VE").endsWith("v=M7lc1UVf-VE"))
     }
+
+    @Test
+    fun matchesStreamUserAgentToInnerTubeClientTag() {
+        assertEquals(
+            OkHttpNewPipeDownloader.ANDROID_VR_STREAM_USER_AGENT,
+            OkHttpNewPipeDownloader.streamUserAgentForUrl("https://rr1.googlevideo.com/videoplayback?c=ANDROID_VR&itag=251"),
+        )
+        assertEquals(
+            OkHttpNewPipeDownloader.IOS_STREAM_USER_AGENT,
+            OkHttpNewPipeDownloader.streamUserAgentForUrl("https://rr1.googlevideo.com/videoplayback?c=IOS&itag=140"),
+        )
+        assertEquals(
+            OkHttpNewPipeDownloader.ANDROID_MUSIC_STREAM_USER_AGENT,
+            OkHttpNewPipeDownloader.streamUserAgentForUrl("https://rr1.googlevideo.com/videoplayback?c=ANDROID_MUSIC&itag=251"),
+        )
+        assertEquals(
+            OkHttpNewPipeDownloader.DEFAULT_USER_AGENT,
+            OkHttpNewPipeDownloader.streamUserAgentForUrl("https://cdn.example/audio.mp4"),
+        )
+    }
+
+    @Test
+    fun normalizesTrackTitlesToPreventDuplicateNextUploads() {
+        assertEquals(
+            InnerTubeMusicClient.normalizeTitleStatic("Midnight Echoes (Official Music Video)"),
+            InnerTubeMusicClient.normalizeTitleStatic("Midnight Echoes [Lyrics]"),
+        )
+    }
 }

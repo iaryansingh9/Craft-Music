@@ -1,5 +1,6 @@
 package com.craftmusic.data.extractor
 
+import okhttp3.ConnectionPool
 import okhttp3.OkHttpClient
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.schabi.newpipe.extractor.downloader.Downloader
@@ -10,7 +11,7 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 class OkHttpNewPipeDownloader(
-    private val client: OkHttpClient = defaultOkHttpClient(),
+    private val client: OkHttpClient = sharedOkHttpClient,
 ) : Downloader() {
 
     @Throws(IOException::class, ReCaptchaException::class)
@@ -20,8 +21,7 @@ class OkHttpNewPipeDownloader(
         val headers = request.headers()
         val dataToSend = request.dataToSend()
 
-        val reqBuilder = okhttp3.Request.Builder()
-            .url(url)
+        val reqBuilder = okhttp3.Request.Builder().url(url)
 
         var hasUserAgent = false
         for ((headerName, headerValueList) in headers) {
@@ -67,15 +67,36 @@ class OkHttpNewPipeDownloader(
 
     companion object {
         private const val USER_AGENT_HEADER = "User-Agent"
-        private const val DEFAULT_USER_AGENT =
+        const val DEFAULT_USER_AGENT =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
+        const val IOS_STREAM_USER_AGENT =
+            "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)"
+        const val ANDROID_VR_STREAM_USER_AGENT =
+            "com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip"
+        const val ANDROID_MUSIC_STREAM_USER_AGENT =
+            "com.google.android.apps.youtube.music/7.29.52 (Linux; U; Android 14; en_US) gzip"
+        const val ANDROID_STREAM_USER_AGENT =
+            "com.google.android.youtube/19.28.35 (Linux; U; Android 14; en_US) gzip"
+
+        val sharedOkHttpClient: OkHttpClient by lazy { defaultOkHttpClient() }
+
+        fun streamUserAgentForUrl(url: String): String = when {
+            url.contains("c=IOS", ignoreCase = true) -> IOS_STREAM_USER_AGENT
+            url.contains("c=ANDROID_VR", ignoreCase = true) -> ANDROID_VR_STREAM_USER_AGENT
+            url.contains("c=ANDROID_MUSIC", ignoreCase = true) -> ANDROID_MUSIC_STREAM_USER_AGENT
+            url.contains("c=ANDROID", ignoreCase = true) -> ANDROID_STREAM_USER_AGENT
+            else -> DEFAULT_USER_AGENT
+        }
+
         fun defaultOkHttpClient(): OkHttpClient = OkHttpClient.Builder()
-            .connectTimeout(20, TimeUnit.SECONDS)
-            .readTimeout(30, TimeUnit.SECONDS)
-            .writeTimeout(20, TimeUnit.SECONDS)
+            .connectionPool(ConnectionPool(8, 5, TimeUnit.MINUTES))
+            .connectTimeout(12, TimeUnit.SECONDS)
+            .readTimeout(20, TimeUnit.SECONDS)
+            .writeTimeout(12, TimeUnit.SECONDS)
             .followRedirects(true)
             .followSslRedirects(true)
+            .retryOnConnectionFailure(true)
             .build()
     }
 }

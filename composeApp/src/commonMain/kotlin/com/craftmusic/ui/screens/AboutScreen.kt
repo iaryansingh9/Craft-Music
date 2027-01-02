@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.craftmusic.ui.theme.CraftSurfaceCard
 import com.craftmusic.ui.theme.LocalCraftPalette
+import com.craftmusic.ui.theme.craftChipBorder
 
 object CraftAboutInfo {
     const val DEVELOPER_NAME = "AryanCraft"
@@ -78,14 +79,14 @@ fun AboutScreen(
                     )
                 }
                 if (brandIcon != null) {
-                    brandIcon(Modifier.size(38.dp))
-                    Spacer(Modifier.width(10.dp))
+                    brandIcon(Modifier.size(54.dp))
+                    Spacer(Modifier.width(12.dp))
                 } else {
                     Spacer(Modifier.width(6.dp))
                 }
                 SectionHeading(
                     title = "About Craft Music",
-                    subtitle = "v1.0.1 • com.craftmusic.app",
+                    subtitle = "v1.0.2 • com.craftmusic.app",
                 )
             }
         }
@@ -177,7 +178,7 @@ fun AboutScreen(
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(14.dp))
                             .background(palette.bgElevated)
-                            .border(1.dp, palette.borderSubtle, RoundedCornerShape(14.dp))
+                            .craftChipBorder(RoundedCornerShape(14.dp))
                             .clickable { onOpenUrl(CraftAboutInfo.GITHUB_PROFILE_URL) }
                             .padding(14.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -231,7 +232,7 @@ fun AboutScreen(
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(14.dp))
                             .background(palette.bgElevated)
-                            .border(1.dp, palette.borderSubtle, RoundedCornerShape(14.dp))
+                            .craftChipBorder(RoundedCornerShape(14.dp))
                             .padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
@@ -265,7 +266,7 @@ fun AboutScreen(
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(14.dp))
                             .background(palette.bgElevated)
-                            .border(1.dp, palette.borderSubtle, RoundedCornerShape(14.dp))
+                            .craftChipBorder(RoundedCornerShape(14.dp))
                             .padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {

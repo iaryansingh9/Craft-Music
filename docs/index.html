@@ -337,18 +337,19 @@
     footer a { color: var(--accent); text-decoration: none; font-weight: 600; }
   </style>
 </head>
-<body data-theme="aurora">
+<body data-theme="black">
   <div class="ambient-bg"></div>
 
   <header>
     <div class="container nav">
       <a class="brand" href="#">
-        <img src="./assets/craft-logo.png" alt="Craft Music logo" width="36" height="36" style="width:36px;height:36px;border-radius:10px;display:block;object-fit:cover;box-shadow:0 8px 20px rgba(0,0,0,.35);" />
+        <img src="./assets/craft-logo.png" alt="Craft Music logo" width="42" height="42" style="width:42px;height:42px;border-radius:11px;display:block;object-fit:cover;box-shadow:0 8px 24px rgba(0,0,0,.45);" />
         <span>Craft Music</span>
       </a>
       <nav class="nav-links">
         <a href="#features">Features</a>
-        <a href="#desk-dock">Desk Dock</a>
+        <a href="#desk-dock">Ambient Glass Dock</a>
+        <a href="#screenshots">Screenshots</a>
         <a href="#downloads">Downloads</a>
         <a href="./preview.html">Interactive UI Preview</a>
         <a href="https://github.com/iaryansingh9" target="_blank" rel="noopener noreferrer">GitHub (@iaryansingh9)</a>
@@ -359,22 +360,25 @@
   <main class="container">
     <section class="hero">
       <div>
-        <div class="pill">Kotlin + Compose Multiplatform &bull; Zero Ads &bull; No Login</div>
-        <h1>Your Music, Videos &amp; Offline Library. Crafted Native.</h1>
+        <div style="display:flex;align-items:center;gap:14px;margin-bottom:14px;">
+          <img src="./assets/craft-logo.png" alt="Craft Music Emblem" width="68" height="68" style="width:68px;height:68px;border-radius:18px;display:block;object-fit:cover;box-shadow:0 16px 36px rgba(0,0,0,.5);" />
+          <div class="pill" style="margin:0;">v1.0.2 &bull; Kotlin + Compose Multiplatform &bull; Zero Ads</div>
+        </div>
+        <h1>Your Music, HD Videos &amp; Offline Library. Crafted Native.</h1>
         <p class="lead">
-          Stream audio &amp; HD video via NewPipeExtractor without accounts or tracking, play local MP3/FLAC/MP4 files, save Opus &amp; AV1/VP9 downloads offline, and turn any screen into a StandBy Desk Dock.
+          Zero-login streaming powered by dual <strong>InnerTube</strong> &amp; <strong>Mystify</strong> engines with Radio Up Next queues, 150&nbsp;MB Media3 stream cache, a gesture-first Modern Video Player with PiP, Opus/AV1/VP9 offline downloads, and the OLED <strong>Ambient Glass Dock</strong>.
         </p>
 
         <div class="cta-row">
-          <a class="btn btn-primary" href="#downloads">Download Latest Release</a>
+          <a class="btn btn-primary" href="#downloads">Download v1.0.2</a>
           <a class="btn btn-secondary" href="./preview.html">Open Interactive UI Preview</a>
           <a class="btn btn-secondary" href="https://github.com/iaryansingh9/Craft-Music" target="_blank" rel="noopener noreferrer">Source on GitHub</a>
         </div>
 
         <div class="theme-pills">
           <span style="font-size:0.82rem;color:var(--text-muted);font-weight:600;">Try Theme:</span>
-          <button class="theme-btn active" onclick="setSiteTheme('aurora', this)">Aurora Dark</button>
-          <button class="theme-btn" onclick="setSiteTheme('black', this)">Pure Native Black</button>
+          <button class="theme-btn active" onclick="setSiteTheme('black', this)">Pure Native Black</button>
+          <button class="theme-btn" onclick="setSiteTheme('aurora', this)">Aurora Dark</button>
           <button class="theme-btn" onclick="setSiteTheme('forest', this)">Soft Forest Green</button>
           <button class="theme-btn" onclick="setSiteTheme('paper', this)">Warm Paper</button>
         </div>
@@ -384,17 +388,17 @@
         <div style="display:flex;justify-content:space-between;align-items:flex-start;">
           <div>
             <div class="dock-clock" id="live-clock">19:12</div>
-            <div style="font-size:0.82rem;color:var(--text-muted);margin-top:4px;">StandBy Desk Dock Mode &bull; Screen Awake Ready</div>
+            <div style="font-size:0.82rem;color:var(--text-muted);margin-top:4px;">Ambient Glass Dock &bull; #000000 OLED &bull; Screen Awake</div>
           </div>
-          <span style="font-size:0.75rem;padding:4px 10px;border-radius:999px;border:1px solid var(--border);color:var(--accent);font-weight:700;">LIQUID BLUR 65%</span>
+          <span style="font-size:0.75rem;padding:4px 10px;border-radius:999px;border:1px solid var(--border);color:var(--accent);font-weight:700;white-space:nowrap;">INNERTUBE &bull; 150MB CACHE</span>
         </div>
 
         <div class="art-mock">
-          <div class="art-square" style="overflow:hidden;padding:0;background:transparent;"><img src="./assets/craft-logo.png" alt="Craft Music art" width="66" height="66" style="width:66px;height:66px;display:block;object-fit:cover;border-radius:16px;" /></div>
+          <div class="art-square" style="overflow:hidden;padding:0;background:transparent;"><img src="./assets/craft-logo.png" alt="Craft Music art" width="76" height="76" style="width:76px;height:76px;display:block;object-fit:cover;border-radius:50%;" /></div>
           <div>
-            <div style="font-weight:700;">Midnight Ambient Signal</div>
-            <div style="font-size:0.86rem;color:var(--text-muted);">Craft Originals &bull; Opus Offline</div>
-            <div style="font-size:0.82rem;margin-top:6px;color:var(--accent);font-weight:600;">&ldquo;Swipe down anywhere to minimize&rdquo;</div>
+            <div style="font-weight:700;">Crimson Horizon (Live)</div>
+            <div style="font-size:0.86rem;color:var(--text-muted);">Kaelen &amp; The Echoes &bull; Radio Queue</div>
+            <div style="font-size:0.82rem;margin-top:6px;color:var(--accent);font-weight:600;">&ldquo;Hold the signal burning till the morning breaks&rdquo;</div>
           </div>
         </div>
 
@@ -403,95 +407,95 @@
     </section>
 
     <section id="features">
-      <h2 class="section-title">Everything Built In — Zero Bloat</h2>
-      <p class="section-sub">Shared Kotlin MVVM core powering Android Media3 and Desktop vlcj engines.</p>
+      <h2 class="section-title">Everything Built In — Fast, Private &amp; Ad-Free</h2>
+      <p class="section-sub">Shared Kotlin MVVM architecture powering Android Media3 ExoPlayer and Desktop vlcj engines.</p>
       <div class="grid-3">
         <div class="card">
+          <h3>InnerTube &amp; Mystify Source Switcher</h3>
+          <p>Switch cleanly between <strong>InnerTube</strong> (<code>ANDROID_VR</code> / <code>ANDROID_MUSIC</code> / <code>WEB_REMIX</code> + Radio Up Next deduplication) and <strong>Mystify</strong> (keyless 320k audio mix) directly from Home or Settings — backed by a 150&nbsp;MB Media3 cache and next-2-track prefetch.</p>
+        </div>
+        <div class="card">
+          <h3>Ambient Glass Dock (Spatial OLED)</h3>
+          <p>Pure <code>#000000</code> OLED backdrop with adaptive radial artwork glow, rounded preview stage, real-time clock, live synced lyrics panel, 24-bar visualizer, and keep-screen-awake (<code>WAKE_LOCK</code>) support.</p>
+        </div>
+        <div class="card">
+          <h3>Modern Video Player + Android PiP</h3>
+          <p>Full-screen distraction-free video mode with Fit / Fill / Zoom aspect ratios, double-tap &plusmn;10s seek, vertical Brightness &amp; Volume swipes, Screen Lock, 0.5x&ndash;2.0x speed control, quality picker, and smooth Picture-in-Picture.</p>
+        </div>
+        <div class="card">
           <h3>6 Native Themes &amp; Liquid Blur</h3>
-          <p>Switch cleanly between Aurora Dark, Aurora Light, strict #000000 Pure Native Black, Minimal Gray, Soft Forest Green, and Warm Paper with a 0&ndash;100% Liquid Blur slider and thumbnail ambient lighting.</p>
+          <p>Apply Aurora Dark, Aurora Light, strict <code>#000000</code> Pure Native Black, Minimal Gray, Soft Forest Green, or Warm Paper natively everywhere with a 0&ndash;100% Liquid Blur slider and matte mode.</p>
         </div>
         <div class="card">
           <h3>High-Efficiency Offline Downloader</h3>
-          <p>Save audio in tiny crisp Opus (.opus) or M4A, and HD video in space-saving AV1 / VP9 (.webm/.mkv) with MP4 fallback — inside App Internal Storage or Music/Movies folders.</p>
+          <p>Save audio in tiny crisp Opus (<code>.opus</code>) or M4A, and HD video in space-saving AV1 / VP9 (<code>.webm</code>/<code>.mkv</code>) with MP4 fallback — inside App Internal Storage or public <code>Music/CraftMusic/</code> &amp; <code>Movies/CraftMusic/</code> folders.</p>
         </div>
         <div class="card">
-          <h3>YT Import Without Login</h3>
-          <p>Paste any public/unlisted YouTube playlist link or pick a Google Takeout CSV (Liked videos.csv) to sync tracks locally without signing in.</p>
-        </div>
-        <div class="card">
-          <h3>5 Smooth Progress Waves</h3>
-          <p>Pick between Material 3 Wave, Dual Silk Helix, Apple Glass Pill Glow, Elastic Sonic Beam, and Aurora Comet Ribbon separately for Normal and Desk Dock modes.</p>
-        </div>
-        <div class="card">
-          <h3>Local Audio &amp; Video Player</h3>
-          <p>Scans device MP3, FLAC, Opus, WAV, and MP4/MKV files with fast search, sorting, lock-screen Media3 controls on Android, and Tray controls on Desktop.</p>
-        </div>
-        <div class="card">
-          <h3>Gesture-First Player UX</h3>
-          <p>Centered Audio/Video mode toggle, top-right Dock trigger, bottom Lyrics toggle, swipe artwork to skip tracks, swipe up to maximize, and swipe down anywhere to minimize.</p>
+          <h3>Playlist Link &amp; Takeout CSV Import</h3>
+          <p>Scan local MP3/FLAC/Opus/MP4 files cleanly in the Local tab, import public/unlisted playlist links, or parse Google Takeout CSV exports locally without logging in.</p>
         </div>
       </div>
     </section>
 
     <section id="screenshots">
-      <h2 class="section-title">App Screenshots</h2>
-      <p class="section-sub">Desktop (Windows / Linux) &amp; Mobile (Android) views across themes, StandBy Desk Dock, and Settings.</p>
+      <h2 class="section-title">v1.0.2 App Screenshots</h2>
+      <p class="section-sub">Desktop (Windows / Linux) &amp; Mobile (Android) views showcasing Ambient Glass Dock, Modern Video Player, 3-Button Home Bar, and Pure Native Black Settings.</p>
       <div class="grid-3">
         <div class="card" style="padding:12px;">
-          <img src="./screenshots/desktop-home.png" alt="Craft Music Desktop Home" style="width:100%;border-radius:12px;display:block;margin-bottom:10px;" loading="lazy" />
-          <h3>Desktop Home (Aurora Dark)</h3>
-          <p>Liquid Blur 65% sidebar, quick picks, trending videos, and wave bar.</p>
+          <img src="./screenshots/desktop-home.png" alt="Craft Music v1.0.2 Desktop Home" width="1440" height="900" style="width:100%;height:auto;border-radius:12px;display:block;margin-bottom:10px;" loading="lazy" />
+          <h3>Desktop Home &amp; 3-Button Bar</h3>
+          <p>Single-row Desk Dock, Local, and InnerTube/Mystify Source switcher with Liquid Blur 65%.</p>
         </div>
         <div class="card" style="padding:12px;">
-          <img src="./screenshots/desktop-now-playing.png" alt="Craft Music Desktop Now Playing" style="width:100%;border-radius:12px;display:block;margin-bottom:10px;" loading="lazy" />
-          <h3>Now Playing &amp; Ambient Glow</h3>
-          <p>Thumbnail-matched radial lighting with synced lyrics directly above the progress wave.</p>
+          <img src="./screenshots/mobile-home.png" alt="Craft Music Mobile Home 3-Button Bar" width="1440" height="900" style="width:100%;height:auto;border-radius:12px;display:block;margin-bottom:10px;" loading="lazy" />
+          <h3>Mobile Home (Pure Native Black)</h3>
+          <p>Non-wrapping Desk Dock | Local | Source bar with live InnerTube &amp; Mystify dropdown.</p>
         </div>
         <div class="card" style="padding:12px;">
-          <img src="./screenshots/desktop-desk-dock.png" alt="Craft Music StandBy Desk Dock" style="width:100%;border-radius:12px;display:block;margin-bottom:10px;" loading="lazy" />
-          <h3>StandBy Desk Dock Mode</h3>
-          <p>Live digital clock, wake-lock toggle, synced lyric spotlight, and 24-bar visualizer.</p>
+          <img src="./screenshots/desktop-desk-dock.png" alt="Craft Music Ambient Glass Dock" width="1440" height="900" style="width:100%;height:auto;border-radius:12px;display:block;margin-bottom:10px;" loading="lazy" />
+          <h3>Ambient Glass Dock</h3>
+          <p>Spatial OLED #000000 dock with adaptive artwork halo, live clock, lyrics panel, and wake lock.</p>
         </div>
         <div class="card" style="padding:12px;">
-          <img src="./screenshots/desktop-settings-black.png" alt="Craft Music Pure Native Black Settings" style="width:100%;border-radius:12px;display:block;margin-bottom:10px;" loading="lazy" />
-          <h3>Pure Native Black &amp; Themes</h3>
-          <p>True #000000 AMOLED pitch black mode with blur intensity &amp; layout selectors.</p>
+          <img src="./screenshots/video-fullscreen.png" alt="Craft Music Modern Video Fullscreen Player" width="1440" height="900" style="width:100%;height:auto;border-radius:12px;display:block;margin-bottom:10px;" loading="lazy" />
+          <h3>Modern Video Player + PiP</h3>
+          <p>Auto-hiding frosted controls, speed (0.5x&ndash;2x), Fit/Fill/Zoom, double-tap &plusmn;10s, swipes, &amp; Lock.</p>
         </div>
         <div class="card" style="padding:12px;">
-          <img src="./screenshots/desktop-about.png" alt="Craft Music About Page" style="width:100%;border-radius:12px;display:block;margin-bottom:10px;" loading="lazy" />
-          <h3>Settings &rarr; About Page</h3>
+          <img src="./screenshots/desktop-settings-black.png" alt="Craft Music Pure Native Black Settings" width="1440" height="900" style="width:100%;height:auto;border-radius:12px;display:block;margin-bottom:10px;" loading="lazy" />
+          <h3>Source &amp; Glowing Layout Cards</h3>
+          <p>InnerTube/Mystify switcher synced with Home plus modern rounded-rectangle layout cards.</p>
+        </div>
+        <div class="card" style="padding:12px;">
+          <img src="./screenshots/desktop-about.png" alt="Craft Music v1.0.2 About Page" width="1440" height="900" style="width:100%;height:auto;border-radius:12px;display:block;margin-bottom:10px;" loading="lazy" />
+          <h3>Settings &rarr; About (v1.0.2)</h3>
           <p>Developer AryanCraft (@iaryansingh9), Author profile, and Website/GitHub links.</p>
-        </div>
-        <div class="card" style="padding:12px;">
-          <img src="./screenshots/mobile-now-playing.png" alt="Craft Music Android Mobile Now Playing" style="width:100%;border-radius:12px;display:block;margin-bottom:10px;" loading="lazy" />
-          <h3>Mobile Portrait Now Playing</h3>
-          <p>Clean Audio/Video switcher, Lyrics swap view, and screen-wide swipe gestures.</p>
         </div>
       </div>
     </section>
 
     <section id="downloads">
-      <h2 class="section-title">Download Craft Music</h2>
+      <h2 class="section-title">Download Craft Music v1.0.2</h2>
       <p class="section-sub">Package identifier: <code>com.craftmusic.app</code> &bull; Released by AryanCraft (<code>@iaryansingh9</code>)</p>
       <div class="grid-3">
         <div class="card dl-card">
           <div>
             <h3>Android (APK)</h3>
-            <p class="dl-meta">Android 8.0+ (API 26+) &bull; Media3 Foreground Service, Picture/Lock-screen controls &amp; MediaStore</p>
+            <p class="dl-meta">v1.0.2 &bull; Android 8.0+ (API 26+) &bull; Media3 150&nbsp;MB Cache, Foreground Service, PiP &amp; MediaStore</p>
           </div>
           <a class="btn btn-primary" href="https://github.com/iaryansingh9/Craft-Music/releases/latest" target="_blank" rel="noopener noreferrer">Download Android APK</a>
         </div>
         <div class="card dl-card">
           <div>
             <h3>Windows 10 / 11 (MSI / EXE)</h3>
-            <p class="dl-meta">Compose Multiplatform JVM Desktop &bull; Native Installer with SMTC &amp; System Tray</p>
+            <p class="dl-meta">v1.0.2 &bull; Compose Multiplatform JVM Desktop &bull; Native Installer with SMTC &amp; System Tray</p>
           </div>
           <a class="btn btn-primary" href="https://github.com/iaryansingh9/Craft-Music/releases/latest" target="_blank" rel="noopener noreferrer">Download Windows Build</a>
         </div>
         <div class="card dl-card">
           <div>
-            <h3>Linux (DEB / AppImage)</h3>
-            <p class="dl-meta">x86_64 Package &bull; vlcj playback engine, MPRIS &amp; local Music/Videos library scan</p>
+            <h3>Linux (DEB / Dist)</h3>
+            <p class="dl-meta">v1.0.2 &bull; x86_64 <code>.deb</code> Package &bull; vlcj playback engine, MPRIS &amp; local Music/Videos scan</p>
           </div>
           <a class="btn btn-primary" href="https://github.com/iaryansingh9/Craft-Music/releases/latest" target="_blank" rel="noopener noreferrer">Download Linux Package</a>
         </div>

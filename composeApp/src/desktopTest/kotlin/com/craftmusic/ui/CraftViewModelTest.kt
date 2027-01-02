@@ -51,7 +51,7 @@ class CraftViewModelTest {
         assertTrue(initial.tracks.isNotEmpty(), "Expected seeded tracks")
         assertEquals(65, initial.settings.blurIntensityPercent)
         assertEquals(PlayerLayoutStyle.YT_CLEAN, initial.settings.normalLayout)
-        assertEquals(PlayerLayoutStyle.STANDBY_CLASSIC, initial.settings.dockLayout)
+        assertEquals(PlayerLayoutStyle.AMBIENT_GLASS_DOCK, initial.settings.dockLayout)
         assertEquals(SurfaceStyle.LIQUID_BLUR, initial.settings.surfaceStyle)
 
         // Theme persistence check (including Pure Native Black)

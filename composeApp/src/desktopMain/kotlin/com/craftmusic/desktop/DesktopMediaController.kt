@@ -91,8 +91,9 @@ class DesktopMediaController : PlatformMediaController {
                         }
 
                         override fun timeChanged(mediaPlayer: MediaPlayer, newTime: Long) {
-                            val sec = (newTime / 1000L).toInt().coerceAtLeast(0)
-                            _state.update { it.copy(positionSeconds = sec) }
+                            val clampedMs = newTime.coerceAtLeast(0L)
+                            val sec = (clampedMs / 1000L).toInt()
+                            _state.update { it.copy(positionSeconds = sec, positionMs = clampedMs) }
                         }
 
                         override fun lengthChanged(mediaPlayer: MediaPlayer, newLength: Long) {
@@ -126,11 +127,15 @@ class DesktopMediaController : PlatformMediaController {
         }
     }
 
+    override fun currentPositionMs(): Long = _state.value.positionMs
+
     override fun playStream(
         track: MediaTrack,
         streamUrl: String,
         pairedAudioUrl: String?,
         mode: PlaybackMode,
+        startPositionMs: Long,
+        fallbackStreamUrl: String?,
     ) {
         activeTrack = track
         currentStreamUrl = streamUrl
@@ -138,27 +143,41 @@ class DesktopMediaController : PlatformMediaController {
         stopNonVlcAudio()
         tickerJob?.cancel()
 
+        val prevSpeed = _state.value.playbackSpeed
+        val prevAspect = _state.value.aspectMode
+        val safeStartMs = startPositionMs.coerceAtLeast(0L)
+        val safeStartSec = (safeStartMs / 1000L).toInt()
         _state.value = PlaybackEngineState(
             isPlaying = true,
             isBuffering = streamUrl.startsWith("http"),
-            positionSeconds = 0,
+            positionSeconds = safeStartSec,
+            positionMs = safeStartMs,
             durationSeconds = track.durationSeconds.coerceAtLeast(180),
             playbackMode = mode,
-            activeSourceDescription = if (streamUrl.startsWith("http")) "YouTube Stream" else "Offline",
+            activeSourceDescription = if (streamUrl.startsWith("http")) "InnerTube Stream" else "Offline",
             hasActiveVideoSurface = vlcAvailable && mode == PlaybackMode.VIDEO,
+            playbackSpeed = prevSpeed,
+            aspectMode = prevAspect,
         )
 
         val player = vlcPlayer
         if (player != null && streamUrl.isNotBlank()) {
-            val played = runCatching {
-                if (!pairedAudioUrl.isNullOrBlank()) {
-                    player.media().play(streamUrl, ":input-slave=$pairedAudioUrl")
-                } else {
-                    player.media().play(streamUrl)
+            val startOpt = if (safeStartSec > 0) ":start-time=$safeStartSec" else null
+            val ok = runCatching {
+                when {
+                    !pairedAudioUrl.isNullOrBlank() && startOpt != null ->
+                        player.media().play(streamUrl, ":input-slave=$pairedAudioUrl", startOpt)
+                    !pairedAudioUrl.isNullOrBlank() ->
+                        player.media().play(streamUrl, ":input-slave=$pairedAudioUrl")
+                    startOpt != null ->
+                        player.media().play(streamUrl, startOpt)
+                    else ->
+                        player.media().play(streamUrl)
                 }
             }.isSuccess
-            if (played) {
-                startClockTicker() // keeps position advancing smoothly if remote stream buffers
+            if (ok) {
+                runCatching { player.controls().setRate(prevSpeed) }
+                startClockTicker()
                 return
             }
         }
@@ -173,6 +192,7 @@ class DesktopMediaController : PlatformMediaController {
         track: MediaTrack,
         filePath: String,
         mode: PlaybackMode,
+        startPositionMs: Long,
     ) {
         activeTrack = track
         currentStreamUrl = filePath
@@ -180,19 +200,29 @@ class DesktopMediaController : PlatformMediaController {
         stopNonVlcAudio()
         tickerJob?.cancel()
 
+        val prevSpeed = _state.value.playbackSpeed
+        val prevAspect = _state.value.aspectMode
+        val safeStartMs = startPositionMs.coerceAtLeast(0L)
+        val safeStartSec = (safeStartMs / 1000L).toInt()
         _state.value = PlaybackEngineState(
             isPlaying = true,
             isBuffering = false,
-            positionSeconds = 0,
+            positionSeconds = safeStartSec,
+            positionMs = safeStartMs,
             durationSeconds = track.durationSeconds.coerceAtLeast(18),
             playbackMode = mode,
             activeSourceDescription = if (track.isLocal) "Local Device File" else "Offline Saved",
             hasActiveVideoSurface = vlcAvailable && mode == PlaybackMode.VIDEO,
+            playbackSpeed = prevSpeed,
+            aspectMode = prevAspect,
         )
 
         val player = vlcPlayer
         if (player != null && filePath.isNotBlank() && File(filePath).exists()) {
-            val ok = runCatching { player.media().play(filePath) }.isSuccess
+            val ok = runCatching {
+                if (safeStartSec > 0) player.media().play(filePath, ":start-time=$safeStartSec")
+                else player.media().play(filePath)
+            }.isSuccess
             if (ok) {
                 startClockTicker()
                 return
@@ -269,8 +299,9 @@ class DesktopMediaController : PlatformMediaController {
     override fun seekTo(seconds: Int) {
         val dur = _state.value.durationSeconds.coerceAtLeast(1)
         val clamped = seconds.coerceIn(0, dur)
-        runCatching { vlcPlayer?.controls()?.setTime(clamped * 1000L) }
-        _state.update { it.copy(positionSeconds = clamped) }
+        val ms = clamped * 1000L
+        runCatching { vlcPlayer?.controls()?.setTime(ms) }
+        _state.update { it.copy(positionSeconds = clamped, positionMs = ms) }
     }
 
     override fun switchPlaybackMode(mode: PlaybackMode) {
@@ -282,11 +313,37 @@ class DesktopMediaController : PlatformMediaController {
         }
     }
 
+    override fun setPlaybackSpeed(speed: Float) {
+        val clamped = speed.coerceIn(0.5f, 2.0f)
+        runCatching { vlcPlayer?.controls()?.setRate(clamped) }
+        _state.update { it.copy(playbackSpeed = clamped) }
+    }
+
+    override fun setVideoAspectMode(mode: com.craftmusic.core.model.VideoAspectMode) {
+        _state.update { it.copy(aspectMode = mode) }
+        runCatching {
+            when (mode) {
+                com.craftmusic.core.model.VideoAspectMode.FIT -> {
+                    vlcPlayer?.video()?.setAspectRatio(null)
+                    vlcPlayer?.video()?.setScale(0f)
+                }
+                com.craftmusic.core.model.VideoAspectMode.FILL -> {
+                    vlcPlayer?.video()?.setAspectRatio("16:9")
+                    vlcPlayer?.video()?.setScale(0f)
+                }
+                com.craftmusic.core.model.VideoAspectMode.ZOOM -> {
+                    vlcPlayer?.video()?.setAspectRatio(null)
+                    vlcPlayer?.video()?.setScale(1.35f)
+                }
+            }
+        }
+    }
+
     override fun stop() {
         tickerJob?.cancel()
         stopNonVlcAudio()
         runCatching { vlcPlayer?.controls()?.stop() }
-        _state.update { it.copy(isPlaying = false, positionSeconds = 0) }
+        _state.update { it.copy(isPlaying = false, positionSeconds = 0, positionMs = 0L) }
     }
 
     override fun release() {

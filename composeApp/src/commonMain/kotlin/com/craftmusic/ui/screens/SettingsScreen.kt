@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
@@ -43,10 +44,12 @@ import com.craftmusic.core.model.PlayerLayoutStyle
 import com.craftmusic.core.model.PreferredAudioCodec
 import com.craftmusic.core.model.PreferredVideoCodec
 import com.craftmusic.core.model.StorageDestination
+import com.craftmusic.core.model.StreamingSource
 import com.craftmusic.core.model.SurfaceStyle
 import com.craftmusic.core.model.WaveProgressStyle
 import com.craftmusic.ui.theme.CraftSurfaceCard
 import com.craftmusic.ui.theme.LocalCraftPalette
+import com.craftmusic.ui.theme.craftChipBorder
 import com.craftmusic.ui.theme.paletteFor
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -54,6 +57,8 @@ import com.craftmusic.ui.theme.paletteFor
 fun SettingsScreen(
     settings: CraftSettings,
     onUpdateSettings: (CraftSettings) -> Unit,
+    onSelectStreamingSource: (StreamingSource) -> Unit = { s -> onUpdateSettings(settings.copy(streamingSource = s)) },
+    onOpenImportModal: () -> Unit = {},
     onOpenAbout: () -> Unit,
 ) {
     val palette = LocalCraftPalette.current
@@ -66,8 +71,73 @@ fun SettingsScreen(
         item {
             SectionHeading(
                 title = "Craft Music Settings",
-                subtitle = "Native themes, Liquid vs Solid blur, Player Layouts, Wave Styles & Storage",
+                subtitle = "Native themes, Liquid vs Solid blur, Ambient Glass Dock & Music Sources",
             )
+        }
+
+        // 0. Playback / Music Source (Synchronized with Home Top Bar Source Button)
+        item {
+            CraftSurfaceCard(shape = RoundedCornerShape(20.dp)) {
+                Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Playback / Music Source", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.5.sp)
+                    Text(
+                        text = "Instant-switch discovery & extraction engine (zero login required)",
+                        color = palette.textSecondary,
+                        fontSize = 12.sp,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        StreamingSource.entries.forEach { source ->
+                            val selected = settings.streamingSource == source
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(if (selected) palette.accentSoft else palette.bgElevated)
+                                    .border(
+                                        width = if (selected) 1.5.dp else 1.dp,
+                                        color = if (selected) palette.accent else palette.borderSubtle,
+                                        shape = RoundedCornerShape(16.dp),
+                                    )
+                                    .clickable { onSelectStreamingSource(source) }
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                            ) {
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            text = source.displayName,
+                                            color = if (selected) palette.accent else palette.textPrimary,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 13.5.sp,
+                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .size(8.dp)
+                                                .clip(CircleShape)
+                                                .background(if (selected) palette.accent else palette.textMuted.copy(alpha = 0.25f)),
+                                        )
+                                    }
+                                    Text(
+                                        text = if (source == StreamingSource.INNERTUBE) {
+                                            "Radio queue & HD video"
+                                        } else {
+                                            "Keyless 320k audio mix"
+                                        },
+                                        color = palette.textMuted,
+                                        fontSize = 11.sp,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         // 1. Color Theme (6 Exact Themes)
@@ -86,11 +156,7 @@ fun SettingsScreen(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(14.dp))
                                     .background(if (selected) palette.accentSoft else palette.bgElevated)
-                                    .border(
-                                        width = if (selected) 1.6.dp else 1.dp,
-                                        color = if (selected) palette.accent else palette.borderSubtle,
-                                        shape = RoundedCornerShape(14.dp),
-                                    )
+                                    .craftChipBorder(RoundedCornerShape(14.dp), selected = selected)
                                     .clickable { onUpdateSettings(settings.copy(themeId = theme)) }
                                     .padding(horizontal = 12.dp, vertical = 9.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -129,7 +195,7 @@ fun SettingsScreen(
                                     .weight(1f)
                                     .clip(RoundedCornerShape(12.dp))
                                     .background(if (active) palette.accentSoft else palette.bgElevated)
-                                    .border(1.dp, if (active) palette.accent else palette.borderSubtle, RoundedCornerShape(12.dp))
+                                    .craftChipBorder(RoundedCornerShape(12.dp), selected = active)
                                     .clickable { onUpdateSettings(settings.copy(surfaceStyle = style)) }
                                     .padding(vertical = 10.dp, horizontal = 10.dp),
                                 contentAlignment = Alignment.Center,
@@ -165,43 +231,38 @@ fun SettingsScreen(
             }
         }
 
-        // 3. Player Layouts (Selectable for Normal Mode and Desk Dock independently; keep defaults untouched until chosen)
+        // 3. Player Layouts (Sleek rounded-rectangle preview cards with subtle active glow)
         item {
             CraftSurfaceCard(shape = RoundedCornerShape(20.dp)) {
                 Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("Player & Desk Dock Layouts", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.5.sp)
 
-                    val normalChoices = listOf(
+                    val normalLayouts = listOf(
+                        PlayerLayoutStyle.YT_CLEAN,
+                        PlayerLayoutStyle.AMBIENT_GLASS_DOCK,
+                        PlayerLayoutStyle.SPLIT_FADE,
+                        PlayerLayoutStyle.NEBULA_HERO,
+                    )
+                    val dockLayouts = listOf(
+                        PlayerLayoutStyle.AMBIENT_GLASS_DOCK,
                         PlayerLayoutStyle.YT_CLEAN,
                         PlayerLayoutStyle.SPLIT_FADE,
                         PlayerLayoutStyle.NEBULA_HERO,
                     )
-                    Text("Normal Player Layout (Default: YT Music Clean)", color = palette.textSecondary, fontSize = 12.5.sp)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        normalChoices.forEach { layout ->
-                            OptionChip(
-                                label = layout.displayName,
-                                selected = settings.normalLayout == layout,
-                                onClick = { onUpdateSettings(settings.copy(normalLayout = layout)) },
-                            )
-                        }
-                    }
 
-                    val dockChoices = listOf(
-                        PlayerLayoutStyle.STANDBY_CLASSIC,
-                        PlayerLayoutStyle.SPLIT_FADE,
-                        PlayerLayoutStyle.NEBULA_HERO,
+                    Text("Normal Player Layout (Default: Minimal Clean)", color = palette.textSecondary, fontSize = 12.5.sp)
+                    LayoutPreviewCardGrid(
+                        layouts = normalLayouts,
+                        selectedLayout = settings.normalLayout,
+                        onSelect = { onUpdateSettings(settings.copy(normalLayout = it)) },
                     )
-                    Text("Desk Dock Layout (Default: StandBy Classic)", color = palette.textSecondary, fontSize = 12.5.sp)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        dockChoices.forEach { layout ->
-                            OptionChip(
-                                label = layout.displayName,
-                                selected = settings.dockLayout == layout,
-                                onClick = { onUpdateSettings(settings.copy(dockLayout = layout)) },
-                            )
-                        }
-                    }
+
+                    Text("Desk Dock Layout (Default: Ambient Glass Dock)", color = palette.textSecondary, fontSize = 12.5.sp)
+                    LayoutPreviewCardGrid(
+                        layouts = dockLayouts,
+                        selectedLayout = settings.dockLayout,
+                        onSelect = { onUpdateSettings(settings.copy(dockLayout = it)) },
+                    )
                 }
             }
         }
@@ -297,6 +358,58 @@ fun SettingsScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(18.dp))
+                    .clickable(onClick = onOpenImportModal),
+                shape = RoundedCornerShape(18.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(palette.accentSoft),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.PlaylistAdd,
+                                contentDescription = null,
+                                tint = palette.accent,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = "Import Playlists & Library",
+                                color = palette.textPrimary,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 15.sp,
+                            )
+                            Text(
+                                text = "Paste playlist URLs or Google Takeout CSV (no login)",
+                                color = palette.textMuted,
+                                fontSize = 12.sp,
+                            )
+                        }
+                    }
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                        contentDescription = "Open Playlist Importer",
+                        tint = palette.accent,
+                    )
+                }
+            }
+        }
+
+        item {
+            CraftSurfaceCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
                     .clickable(onClick = onOpenAbout),
                 shape = RoundedCornerShape(18.dp),
             ) {
@@ -339,6 +452,138 @@ fun SettingsScreen(
 }
 
 @Composable
+private fun LayoutPreviewCardGrid(
+    layouts: List<PlayerLayoutStyle>,
+    selectedLayout: PlayerLayoutStyle,
+    onSelect: (PlayerLayoutStyle) -> Unit,
+) {
+    val palette = LocalCraftPalette.current
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        layouts.chunked(2).forEach { pair ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                pair.forEach { layout ->
+                    val selected = selectedLayout == layout
+                    val subtitle = when (layout) {
+                        PlayerLayoutStyle.AMBIENT_GLASS_DOCK -> "OLED Glass + Clock"
+                        PlayerLayoutStyle.YT_CLEAN -> "Centered Cover + Wave"
+                        PlayerLayoutStyle.SPLIT_FADE -> "Split Art + Edge Fade"
+                        PlayerLayoutStyle.NEBULA_HERO -> "Full Bleed Artwork"
+                    }
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(
+                                if (selected) palette.accentSoft.copy(alpha = 0.72f) else palette.bgElevated,
+                            )
+                            .border(
+                                width = if (selected) 1.5.dp else 1.dp,
+                                color = if (selected) palette.accent else palette.borderSubtle,
+                                shape = RoundedCornerShape(16.dp),
+                            )
+                            .clickable { onSelect(layout) }
+                            .padding(11.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        // Miniature Wireframe Diagram
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(46.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(
+                                    if (layout == PlayerLayoutStyle.AMBIENT_GLASS_DOCK) Color.Black else palette.bgPrimary,
+                                )
+                                .border(1.dp, palette.textMuted.copy(alpha = 0.16f), RoundedCornerShape(10.dp))
+                                .padding(6.dp),
+                        ) {
+                            when (layout) {
+                                PlayerLayoutStyle.AMBIENT_GLASS_DOCK -> {
+                                    Row(
+                                        modifier = Modifier.fillMaxSize(),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(28.dp)
+                                                .clip(RoundedCornerShape(7.dp))
+                                                .background(palette.accent.copy(alpha = 0.55f)),
+                                        )
+                                        Column(
+                                            modifier = Modifier.weight(1f),
+                                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                                        ) {
+                                            Box(Modifier.fillMaxWidth(0.55f).height(5.dp).background(Color.White.copy(alpha = 0.85f), CircleShape))
+                                            Box(Modifier.fillMaxWidth().height(3.dp).background(palette.accent.copy(alpha = 0.8f), CircleShape))
+                                        }
+                                    }
+                                }
+                                PlayerLayoutStyle.YT_CLEAN -> {
+                                    Column(
+                                        modifier = Modifier.fillMaxSize(),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.SpaceEvenly,
+                                    ) {
+                                        Box(Modifier.size(18.dp).clip(RoundedCornerShape(5.dp)).background(palette.accent.copy(alpha = 0.45f)))
+                                        Box(Modifier.fillMaxWidth(0.7f).height(3.dp).background(palette.textMuted.copy(alpha = 0.6f), CircleShape))
+                                    }
+                                }
+                                PlayerLayoutStyle.SPLIT_FADE -> {
+                                    Row(modifier = Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                        Box(Modifier.weight(1f).fillMaxSize().clip(RoundedCornerShape(6.dp)).background(palette.accent.copy(alpha = 0.42f)))
+                                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.SpaceEvenly) {
+                                            Box(Modifier.fillMaxWidth().height(5.dp).background(palette.textPrimary.copy(alpha = 0.5f), CircleShape))
+                                            Box(Modifier.fillMaxWidth(0.7f).height(4.dp).background(palette.accent.copy(alpha = 0.6f), CircleShape))
+                                        }
+                                    }
+                                }
+                                PlayerLayoutStyle.NEBULA_HERO -> {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(palette.accent.copy(alpha = 0.32f)),
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .align(Alignment.BottomStart)
+                                                .padding(4.dp)
+                                                .fillMaxWidth(0.65f)
+                                                .height(4.dp)
+                                                .background(Color.White.copy(alpha = 0.8f), CircleShape),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = layout.displayName,
+                                color = if (selected) palette.accent else palette.textPrimary,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                                fontSize = 12.5.sp,
+                                maxLines = 1,
+                            )
+                            Text(
+                                text = subtitle,
+                                color = palette.textMuted,
+                                fontSize = 10.5.sp,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun OptionChip(
     label: String,
     selected: Boolean,
@@ -349,7 +594,7 @@ private fun OptionChip(
         modifier = Modifier
             .clip(CircleShape)
             .background(if (selected) palette.accent else palette.bgElevated)
-            .border(1.dp, if (selected) palette.accent else palette.borderSubtle, CircleShape)
+            .craftChipBorder(CircleShape, selected = selected)
             .clickable(onClick = onClick)
             .padding(horizontal = 13.dp, vertical = 7.dp),
     ) {

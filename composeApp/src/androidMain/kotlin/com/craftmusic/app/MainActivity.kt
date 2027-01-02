@@ -11,6 +11,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import com.craftmusic.android.AndroidPlatformHooks
 import com.craftmusic.core.database.CraftLocalRepository
+import com.craftmusic.core.model.AppScreen
+import com.craftmusic.core.model.PlaybackMode
 import com.craftmusic.data.extractor.NewPipeYouTubeExtractor
 import com.craftmusic.platform.createCraftPlatformBundle
 import com.craftmusic.ui.CraftMusicApp
@@ -66,6 +68,17 @@ class MainActivity : ComponentActivity() {
                 platformBundle = platformBundle,
                 isDesktop = false,
             )
+        }
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        val st = viewModel?.uiState?.value ?: return
+        if (st.playbackMode == PlaybackMode.VIDEO &&
+            st.isPlaying &&
+            (st.isVideoFullscreen || st.currentScreen == AppScreen.NOW_PLAYING || st.currentScreen == AppScreen.DESK_DOCK)
+        ) {
+            hooks?.enterPictureInPicture()
         }
     }
 

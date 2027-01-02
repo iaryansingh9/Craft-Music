@@ -17,7 +17,9 @@ CREATE TABLE TrackEntity (
     isLiked INTEGER NOT NULL DEFAULT 0,
     isOfflineAvailable INTEGER NOT NULL DEFAULT 0,
     offlineFilePath TEXT,
-    needsMetadataHydration INTEGER NOT NULL DEFAULT 0
+    needsMetadataHydration INTEGER NOT NULL DEFAULT 0,
+    isLocal INTEGER NOT NULL DEFAULT 0,
+    localFilePath TEXT
 );
 
 CREATE TABLE PlaylistEntity (
@@ -79,8 +81,8 @@ upsertTrack:
 INSERT OR REPLACE INTO TrackEntity(
     id, sourceUrl, title, artist, album, durationSeconds, thumbnailUrl, kind, codecLabel,
     viewCountLabel, mood, dominantArgb, vibrantArgb, darkArgb, lyricsJson, isLiked,
-    isOfflineAvailable, offlineFilePath, needsMetadataHydration
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+    isOfflineAvailable, offlineFilePath, needsMetadataHydration, isLocal, localFilePath
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 setTrackLiked:
 UPDATE TrackEntity SET isLiked = ? WHERE id = ?;
