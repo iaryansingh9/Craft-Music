@@ -52,8 +52,11 @@ class AndroidPlatformBundle(context: Context) : CraftPlatformBundle {
     override fun CraftBrandIcon(modifier: Modifier) {
         val logoBitmap = remember(appContext) {
             runCatching {
-                ContextCompat.getDrawable(appContext, R.drawable.craft_brand_logo)
-                    ?.toBitmap(256, 256)
+                val decoded = android.graphics.BitmapFactory.decodeResource(
+                    appContext.resources,
+                    R.drawable.craft_brand_logo,
+                )
+                (decoded ?: ContextCompat.getDrawable(appContext, R.drawable.craft_brand_logo)?.toBitmap(256, 256))
                     ?.asImageBitmap()
             }.getOrNull()
         }
